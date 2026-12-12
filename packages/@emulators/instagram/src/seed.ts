@@ -27,6 +27,7 @@ function insertUser(store: Store, input: InstagramSeedUser) {
   const instagramId = input.id ?? nextInstagramId(store, "user");
   return ts.users.insert({
     instagram_id: instagramId,
+    app_scoped_id: input.app_scoped_id ?? nextInstagramId(store, "user"),
     username,
     name: input.name ?? input.username,
     biography: input.biography ?? null,
