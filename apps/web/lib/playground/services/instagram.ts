@@ -96,9 +96,9 @@ export const instagram: ConsoleService = {
           label: "Get professional account",
           description: "Reads the authenticated Instagram professional account and captures its numeric user id.",
           method: "GET",
-          path: "/v27.0/me?fields=id,username,name,biography,followers_count,follows_count,media_count,account_type",
+          path: "/v27.0/me?fields=id,user_id,username,name,biography,followers_count,follows_count,media_count,account_type",
           headers: BEARER,
-          captures: { user_id: "id" },
+          captures: { user_id: "user_id" },
         },
         {
           label: "List media",
