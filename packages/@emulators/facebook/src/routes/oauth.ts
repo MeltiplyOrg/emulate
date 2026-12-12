@@ -92,7 +92,7 @@ function renderAuthorizePage(
   fields: Record<string, string>,
   scopes: string[],
 ): Response {
-  const action = `${new URL(c.req.url).origin}/dialog/oauth/callback`;
+  const action = "/dialog/oauth/callback";
   const buttons = users
     .map((user) =>
       renderUserButton({

@@ -103,11 +103,10 @@ async function authorize(c: Context, ctx: YouTubeRouteContext): Promise<Response
     const value = url.searchParams.get(key);
     if (value) fields[key] = value;
   }
-  const origin = new URL(c.req.url).origin;
   const buttons = users
     .map((user) =>
       renderUserButton({
-        formAction: `${origin}/o/oauth2/v2/auth/callback`,
+        formAction: `/o/oauth2/v2/auth/callback`,
         hiddenFields: { ...fields, email: user.email },
         letter: user.name.charAt(0).toUpperCase(),
         login: user.name,
@@ -115,7 +114,7 @@ async function authorize(c: Context, ctx: YouTubeRouteContext): Promise<Response
       }),
     )
     .join("");
-  const cancel = `<form class="user-form" method="post" action="${escapeHtml(`${origin}/o/oauth2/v2/auth/callback`)}">
+  const cancel = `<form class="user-form" method="post" action="${escapeHtml(`/o/oauth2/v2/auth/callback`)}">
 ${Object.entries({ ...fields, cancel: "1" })
   .map(([key, value]) => `<input type="hidden" name="${escapeHtml(key)}" value="${escapeHtml(value)}"/>`)
   .join("")}

@@ -79,7 +79,7 @@ async function authorize(c: Context, ctx: TikTokRouteContext): Promise<Response>
   const buttons = users
     .map((user) =>
       renderUserButton({
-        formAction: `${new URL(c.req.url).origin}/v2/auth/authorize/callback/`,
+        formAction: `/v2/auth/authorize/callback/`,
         hiddenFields: { ...fields, open_id: user.open_id },
         letter: user.display_name.charAt(0).toUpperCase(),
         login: user.display_name,
@@ -87,7 +87,7 @@ async function authorize(c: Context, ctx: TikTokRouteContext): Promise<Response>
       }),
     )
     .join("");
-  const cancel = `<form class="user-form" method="post" action="${escapeHtml(`${new URL(c.req.url).origin}/v2/auth/authorize/callback/`)}">
+  const cancel = `<form class="user-form" method="post" action="${escapeHtml(`/v2/auth/authorize/callback/`)}">
 ${Object.entries({ ...fields, cancel: "1" })
   .map(([key, value]) => `<input type="hidden" name="${escapeHtml(key)}" value="${escapeHtml(value)}"/>`)
   .join("")}
