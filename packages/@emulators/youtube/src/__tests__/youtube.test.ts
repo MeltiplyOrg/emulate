@@ -402,6 +402,26 @@ describe("YouTube channels and videos", () => {
     expect((await json(after)).items).toEqual([]);
   });
 
+  it("preserves adapter mount paths in resumable upload locations", async () => {
+    const mountedBase = `${base}/mounted/youtube`;
+    const server = createServer(youtubePlugin, { baseUrl: mountedBase });
+    youtubePlugin.seed?.(server.store, mountedBase);
+    const init = await server.app.request(`${base}/upload/youtube/v3/videos?uploadType=resumable&part=snippet`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+        "X-Forwarded-Host": "youtube.googleapis.com",
+        "X-Forwarded-Proto": "https",
+      },
+      body: JSON.stringify({ snippet: { title: "Mounted upload" } }),
+    });
+    expect(init.status).toBe(200);
+    expect(init.headers.get("location")).toContain(
+      "https://youtube.googleapis.com/mounted/youtube/upload/youtube/v3/videos/",
+    );
+  });
+
   it("implements resumable upload initiation, status probe, completion, and video creation", async () => {
     const server = setup();
     const init = await api(

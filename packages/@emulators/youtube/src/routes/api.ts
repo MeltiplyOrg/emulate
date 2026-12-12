@@ -520,10 +520,12 @@ function firstForwarded(value: string | undefined): string | undefined {
 }
 
 function requestOrigin(c: Context, ctx: YouTubeRouteContext): string {
+  const base = new URL(ctx.baseUrl);
+  const mountPath = base.pathname.replace(/\/+$/, "");
   const host = firstForwarded(c.req.header("X-Forwarded-Host")) ?? firstForwarded(c.req.header("Host"));
-  if (!host) return ctx.baseUrl.replace(/\/+$/, "");
+  if (!host) return `${base.origin}${mountPath}`;
   const proto = firstForwarded(c.req.header("X-Forwarded-Proto")) ?? new URL(c.req.url).protocol.replace(/:$/, "");
-  return `${proto}://${host}`;
+  return `${proto}://${host}${mountPath}`;
 }
 
 async function videosInsert(c: Context, ctx: YouTubeRouteContext): Promise<Response> {
