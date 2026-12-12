@@ -89,6 +89,17 @@ export const fallbackUsers: Record<string, AuthFallback> = {
       "research.data.video",
     ],
   },
+  youtube: {
+    login: "youtubeapitestuser@example.com",
+    id: 1,
+    scopes: [
+      "https://www.googleapis.com/auth/youtube",
+      "https://www.googleapis.com/auth/youtube.readonly",
+      "https://www.googleapis.com/auth/youtube.upload",
+      "https://www.googleapis.com/auth/youtube.force-ssl",
+      "https://www.googleapis.com/auth/youtubepartner",
+    ],
+  },
   twilio: { login: "AC00000000000000000000000000000000", id: 1, scopes: [] },
   vercel: { login: "admin", id: 1, scopes: [] },
 };
@@ -201,6 +212,17 @@ export const seeds: Record<string, Record<string, unknown> | undefined> = {
         redirect_uris: [signInFlow, `${origin}/playground/flows/oauth-sign-in`],
       },
     ],
+  },
+  youtube: {
+    oauth_clients: [
+      {
+        client_id: "emu_youtube_client_id",
+        client_secret: "emu_youtube_client_secret",
+        name: "emulate playground",
+        redirect_uris: [signInFlow, `${origin}/playground/flows/oauth-sign-in`],
+      },
+    ],
+    api_keys: [{ key: "emu_youtube_api_key", name: "emulate playground API key" }],
   },
   github: {
     oauth_apps: [

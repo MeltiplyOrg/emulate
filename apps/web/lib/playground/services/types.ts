@@ -7,7 +7,7 @@ export interface ConsolePreset {
   body?: string;
   /**
    * Values to keep from a successful response: variable name to a dot path into the JSON body such as `id` or
-   * `results.0.id`, or `@location.<name>` for a query parameter of the URL a redirect points to.
+   * `results.0.id`, `@location` for the whole redirect or upload URL, or `@location.<name>` for a query parameter of that URL.
    */
   captures?: Record<string, string>;
 }

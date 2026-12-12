@@ -111,7 +111,7 @@ async function create(name: string): Promise<Emulator> {
         status: redirect ? Number(redirect) : response.status,
         statusText: redirect ? (response.headers.get("X-Emulate-Status-Text") ?? "") : response.statusText,
         body: await readBody(response),
-        location: redirect ? response.headers.get("X-Emulate-Location") : null,
+        location: response.headers.get("X-Emulate-Location") ?? response.headers.get("Location"),
       };
     },
   };

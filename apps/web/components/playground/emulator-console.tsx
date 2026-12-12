@@ -67,8 +67,9 @@ function fill(text: string, values: Record<string, string>): string {
 }
 
 const redirectCapture = "@location.";
+const redirectUrlCapture = "@location";
 
-/** Reads the values a preset keeps from a response: dot paths into the JSON body, or query parameters of a redirect. */
+/** Reads the values a preset keeps from a response: dot paths into the JSON body, the whole Location URL, or query parameters of a redirect. */
 function capture(response: EmulatorResponse, captures: Record<string, string> = {}): Record<string, string> {
   let json: unknown;
   try {
@@ -79,11 +80,14 @@ function capture(response: EmulatorResponse, captures: Record<string, string> = 
   const redirect = response.location ? new URL(response.location, "https://emulate.local") : null;
   const kept: Record<string, string> = {};
   for (const [name, path] of Object.entries(captures)) {
-    const value = path.startsWith(redirectCapture)
-      ? redirect?.searchParams.get(path.slice(redirectCapture.length))
-      : path
-          .split(".")
-          .reduce<unknown>((node, key) => (node as Record<string, unknown> | null | undefined)?.[key], json);
+    const value =
+      path === redirectUrlCapture
+        ? redirect?.toString()
+        : path.startsWith(redirectCapture)
+          ? redirect?.searchParams.get(path.slice(redirectCapture.length))
+          : path
+              .split(".")
+              .reduce<unknown>((node, key) => (node as Record<string, unknown> | null | undefined)?.[key], json);
     if (typeof value === "string" || typeof value === "number") kept[name] = String(value);
   }
   return kept;

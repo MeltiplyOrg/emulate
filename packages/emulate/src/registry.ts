@@ -48,6 +48,7 @@ const SERVICE_NAME_LIST = [
   "instagram",
   "facebook",
   "tiktok",
+  "youtube",
 ] as const;
 export type ServiceName = (typeof SERVICE_NAME_LIST)[number];
 export const SERVICE_NAMES: readonly ServiceName[] = SERVICE_NAME_LIST;
@@ -1019,6 +1020,56 @@ export const SERVICE_REGISTRY: Record<ServiceName, ServiceEntry> = {
             username: "tiktokapitestuser",
             title: "Hello from the local TikTok emulator.",
             video_description: "Hello from the local TikTok emulator. #emulation",
+          },
+        ],
+      },
+    },
+  },
+  youtube: {
+    label: "YouTube Data API v3 emulator",
+    endpoints:
+      "Google OAuth, API keys, channels, videos, resumable uploads, playlists, playlist items, search, comments, subscriptions, thumbnails, captions, taxonomy, activities, channel sections, webhooks, inspector",
+    async load() {
+      const mod = await import("@emulators/youtube");
+      return { plugin: mod.youtubePlugin, seedFromConfig: mod.seedFromConfig };
+    },
+    defaultFallback(cfg) {
+      const firstEmail =
+        (cfg?.users as Array<{ email?: string }> | undefined)?.[0]?.email ?? "youtubeapitestuser@example.com";
+      return {
+        login: firstEmail,
+        id: 1,
+        scopes: [
+          "https://www.googleapis.com/auth/youtube",
+          "https://www.googleapis.com/auth/youtube.readonly",
+          "https://www.googleapis.com/auth/youtube.upload",
+          "https://www.googleapis.com/auth/youtube.force-ssl",
+          "https://www.googleapis.com/auth/youtubepartner",
+        ],
+      };
+    },
+    initConfig: {
+      youtube: {
+        oauth_clients: [
+          {
+            client_id: "youtube-local-app.apps.googleusercontent.com",
+            client_secret: "youtube-local-secret",
+            name: "Local YouTube App",
+            redirect_uris: ["http://localhost:3000/api/auth/callback/youtube"],
+          },
+        ],
+        api_keys: [{ key: "youtube-local-api-key", name: "Local YouTube API key" }],
+        users: [{ email: "youtubeapitestuser@example.com", name: "YouTube API Test User" }],
+        channels: [
+          { owner: "youtubeapitestuser@example.com", title: "Emulate Dev Channel", handle: "emulatedev" },
+          { title: "YouTube Creator", handle: "youtubecreator" },
+        ],
+        videos: [
+          {
+            id: "seedvideo01",
+            channel: "Emulate Dev Channel",
+            title: "Hello from the local YouTube emulator.",
+            description: "A seeded video for local integration tests.",
           },
         ],
       },

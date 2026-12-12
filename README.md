@@ -41,6 +41,7 @@ All services listen on IPv4 loopback (`127.0.0.1`) by default. No config file ne
 - **Instagram** on `http://localhost:4019`
 - **Facebook** on `http://localhost:4020`
 - **TikTok** on `http://localhost:4021`
+- **YouTube** on `http://localhost:4022`
 
 Stripe webhooks configured with a secret include a `Stripe-Signature` header signed over the timestamp and raw request body.
 
@@ -274,7 +275,7 @@ afterAll(() => Promise.all([github.close(), vercel.close()]))
 
 | Option | Default | Description |
 |--------|---------|-------------|
-| `service` | *(required)* | Service name: `'vercel'`, `'github'`, `'google'`, `'slack'`, `'apple'`, `'microsoft'`, `'okta'`, `'aws'`, `'resend'`, `'stripe'`, `'mongoatlas'`, `'clerk'`, `'linear'`, `'twilio'`, `'ai'`, `'expo'`, `'webauthn'`, `'shopify'`, `'threads'`, `'instagram'`, `'facebook'`, or `'tiktok'` |
+| `service` | *(required)* | Service name: `'vercel'`, `'github'`, `'google'`, `'slack'`, `'apple'`, `'microsoft'`, `'okta'`, `'aws'`, `'resend'`, `'stripe'`, `'mongoatlas'`, `'clerk'`, `'linear'`, `'twilio'`, `'ai'`, `'expo'`, `'webauthn'`, `'shopify'`, `'threads'`, `'instagram'`, `'facebook'`, `'tiktok'`, or `'youtube'` |
 | `port` | `4000` | Port for the HTTP server |
 | `hostname` | `127.0.0.1` | Listening address for built-in and custom emulators |
 | `seed` | none | Inline seed data (same shape as YAML config) |
@@ -1921,6 +1922,77 @@ Seed references use `username` to connect videos and comments to users. Users, v
 
 `GET /_tiktok` opens the inspector. `GET /_tiktok/content`, `GET /_tiktok/oauth`, `GET /_tiktok/webhooks`, `GET /_tiktok/state`, and `GET /_tiktok/webhook-deliveries` expose local state with secrets redacted. `POST /_tiktok/reset` restores the configured seed and clears tokens, publish records, and runtime objects.
 
+## YouTube Data API
+
+Stateful YouTube Data API v3 emulation with Google-style OAuth, API-key public reads, channels, videos, resumable uploads, playlists, playlist items, search, comments, subscriptions, thumbnails, captions, taxonomy, activities, channel sections, webhooks, validation, and page-token pagination.
+
+### Start
+
+```bash
+# YouTube only (defaults to http://localhost:4000)
+npx emulate --service youtube
+```
+
+When all services are started together, YouTube listens on `http://localhost:4022`.
+
+### OAuth and API keys
+
+The seeded OAuth client is `youtube-local-app.apps.googleusercontent.com` with secret `youtube-local-secret` and callback `http://localhost:3000/api/auth/callback/youtube`. The seeded API key is `youtube-local-api-key`. `GET /o/oauth2/v2/auth` validates the client, exact redirect URI, response type, scopes, and optional PKCE challenge. `POST /oauth2/token` exchanges single-use codes and uses reusable refresh tokens. Refresh-grant responses omit `refresh_token`. `POST` or `GET /oauth2/revoke` revokes credentials.
+
+Unknown nonempty bearer tokens are accepted as the seeded fallback user by default. Set `youtube.strict_scopes: true` to reject tokens the emulator did not issue and to enforce expiry, revocation, and scopes. API keys passed as `key` work only for public reads; OAuth is required for `mine` selectors and writes.
+
+### Endpoints
+
+- `GET` and `PUT /youtube/v3/channels` - channel reads and updates with exact-one selector validation
+- `GET`, `POST`, `PUT`, and `DELETE /youtube/v3/videos` - video reads and mutation with exact-one selector validation
+- `POST /youtube/v3/videos/rate`, `GET /youtube/v3/videos/getRating`, and `POST /youtube/v3/videos/reportAbuse` - feedback and abuse reports
+- `POST /upload/youtube/v3/videos?uploadType=resumable` - upload sessions with `Location`, byte-range chunks, 308 probes, and 201 completion
+- `GET`, `POST`, `PUT`, and `DELETE /youtube/v3/playlists` and `/youtube/v3/playlistItems` - playlist and membership management
+- `GET /youtube/v3/search` - local channel, video, and playlist search
+- `GET` and `POST /youtube/v3/commentThreads`; `GET`, `POST`, `PUT`, and `DELETE /youtube/v3/comments` - comment threads and replies
+- `POST /youtube/v3/comments/markAsSpam` and `/youtube/v3/comments/setModerationStatus` - channel-owner moderation
+- `GET`, `POST`, and `DELETE /youtube/v3/subscriptions` - subscriptions and subscriber counts
+- `POST /youtube/v3/thumbnails/set` - thumbnail replacement for owned videos
+- `GET`, `POST`, `PUT`, and `DELETE /youtube/v3/captions`; `GET /youtube/v3/captions/:id` - caption management and WebVTT download
+- `GET /youtube/v3/videoCategories`, `/youtube/v3/i18nLanguages`, `/youtube/v3/i18nRegions`, and `/youtube/v3/videoAbuseReportReasons` - taxonomy reads
+- `GET /youtube/v3/activities` - channel and subscription activity feeds
+- `GET`, `POST`, `PUT`, and `DELETE /youtube/v3/channelSections` - channel organization with referenced-resource validation
+
+Nearly every method requires `part`. Unsupported parts return `invalidPart`, and write requests reject structured body parts missing from the query `part` with `partNotWritable`. List responses use `kind`, `etag`, `items`, `pageInfo`, and page tokens. Errors use the Google envelope with `error.code`, `error.message`, and `error.errors[]`.
+
+### Seed config
+
+```yaml
+youtube:
+  strict_scopes: false
+  oauth_clients:
+    - client_id: youtube-local-app.apps.googleusercontent.com
+      client_secret: youtube-local-secret
+      name: Local YouTube App
+      redirect_uris:
+        - http://localhost:3000/api/auth/callback/youtube
+  api_keys:
+    - key: youtube-local-api-key
+      name: Local API key
+  users:
+    - email: youtubeapitestuser@example.com
+      name: YouTube API Test User
+  channels:
+    - owner: youtubeapitestuser@example.com
+      title: Emulate Dev Channel
+      handle: emulatedev
+  videos:
+    - channel: Emulate Dev Channel
+      title: Hello from the local YouTube emulator.
+      description: A seeded video for local integration tests.
+```
+
+Supported seed keys are `users`, `channels`, `videos`, `playlists`, `playlist_items`, `comments`, `subscriptions`, `captions`, `channel_sections`, `oauth_clients`, `api_keys`, `webhooks`, and `strict_scopes`.
+
+### Control and inspection
+
+`GET /_youtube` opens the inspector. `GET /_youtube/content`, `GET /_youtube/oauth`, `GET /_youtube/webhooks`, `GET /_youtube/state`, and `GET /_youtube/webhook-deliveries` expose local state with secrets redacted. `POST /_youtube/reset` restores the configured seed and clears tokens, upload sessions, and runtime objects.
+
 ## Apple Sign In
 
 Sign in with Apple emulation with authorization code flow, PKCE support, RS256 ID tokens, and OIDC discovery.
@@ -2331,6 +2403,8 @@ Tokens are configured in the seed config and map to users. Pass them as `Authori
 **Vercel**: All endpoints accept `teamId` or `slug` query params for team scoping. Pagination uses cursor-based `limit`/`since`/`until` with `pagination` response objects.
 
 **GitHub**: Public repo endpoints work without auth. Private repos and write operations require a valid token. A private repository the caller cannot see returns `404 Not Found`, as on GitHub. Set `github.strict_scopes: true` in seed config to reject tokens the emulator did not issue: a token that does not come from seed config, server options, an OAuth exchange, or an installation token request returns `401 Bad credentials` instead of acting as the default user. Pagination uses `page`/`per_page` with `Link` headers.
+
+**YouTube**: Google-style OAuth 2.0 authorization code flow with PKCE and reusable refresh tokens. API keys passed as `key` authorize public reads only, while bearer OAuth tokens authorize channel ownership, writes, and `mine` selectors. Optional strict scope mode rejects unissued tokens and enforces expiry, revocation, and scopes.
 
 **Google**: Standard OAuth 2.0 authorization code flow with RS256-signed OIDC ID tokens. The discovery document advertises RS256 and `/oauth2/v3/certs` returns the RSA public key used to verify issued tokens. Configure clients in the seed config.
 

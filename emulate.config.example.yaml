@@ -532,3 +532,47 @@ facebook:
   posts:
     - page: Emulate Dev Page
       message: Hello from the local Facebook emulator.
+
+tiktok:
+  strict_scopes: false
+  publish_processing_ms: 0
+  oauth_clients:
+    - client_key: tiktok-local-app
+      client_secret: tiktok-local-secret
+      name: Local TikTok App
+      redirect_uris:
+        - http://localhost:3000/api/auth/callback/tiktok
+  users:
+    - username: tiktokapitestuser
+      display_name: TikTok API Test User
+      bio_description: Local test profile
+  videos:
+    - username: tiktokapitestuser
+      title: Hello from the local TikTok emulator.
+      video_description: Hello from the local TikTok emulator. #emulation
+
+youtube:
+  strict_scopes: false
+  oauth_clients:
+    - client_id: youtube-local-app.apps.googleusercontent.com
+      client_secret: youtube-local-secret
+      name: Local YouTube App
+      redirect_uris:
+        - http://localhost:3000/api/auth/callback/youtube
+  api_keys:
+    - key: youtube-local-api-key
+      name: Local YouTube API key
+  users:
+    - email: youtubeapitestuser@example.com
+      name: YouTube API Test User
+  channels:
+    - owner: youtubeapitestuser@example.com
+      title: Emulate Dev Channel
+      handle: emulatedev
+    - title: YouTube Creator
+      handle: youtubecreator
+  videos:
+    - id: seedvideo01
+      channel: Emulate Dev Channel
+      title: Hello from the local YouTube emulator.
+      description: A seeded video for local integration tests.

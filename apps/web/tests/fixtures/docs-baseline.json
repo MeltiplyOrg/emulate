@@ -488,6 +488,23 @@
         "Limits"
       ]
     },
+    "/docs/youtube": {
+      "title": "YouTube Data API | emulate",
+      "description": "Local drop-in replacement services for CI and no-network sandboxes. Fully stateful, production-fidelity API emulation.",
+      "ogImage": "/og/youtube",
+      "ogTitle": "YouTube Data API | emulate",
+      "headings": [
+        "Start",
+        "URL mapping",
+        "OAuth and API keys",
+        "API coverage",
+        "Response behavior",
+        "Seed config",
+        "Webhooks",
+        "Control and inspection",
+        "Limits"
+      ]
+    },
     "/docs/authentication": {
       "title": "Authentication | emulate",
       "description": "Local drop-in replacement services for CI and no-network sandboxes. Fully stateful, production-fidelity API emulation.",

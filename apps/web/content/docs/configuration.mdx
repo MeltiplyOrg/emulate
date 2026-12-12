@@ -678,3 +678,31 @@ tiktok:
 ```
 
 `strict_scopes` rejects tokens the emulator did not issue and enforces expiry, revocation, and requested scopes. `publish_processing_ms` keeps pull-from-URL publishes in a processing state for the specified number of milliseconds. Seeded videos and comments reference their owner with `username`. See the [TikTok documentation](/docs/tiktok) for OAuth, user and video reads, direct posting, Creator Inbox, byte-ranged upload, comments, Research API reads, webhooks, and control routes.
+## YouTube Seed Config
+
+```yaml
+youtube:
+  strict_scopes: false
+  oauth_clients:
+    - client_id: youtube-local-app.apps.googleusercontent.com
+      client_secret: youtube-local-secret
+      name: Local YouTube App
+      redirect_uris:
+        - http://localhost:3000/api/auth/callback/youtube
+  api_keys:
+    - key: youtube-local-api-key
+      name: Local YouTube API key
+  users:
+    - email: youtubeapitestuser@example.com
+      name: YouTube API Test User
+  channels:
+    - owner: youtubeapitestuser@example.com
+      title: Emulate Dev Channel
+      handle: emulatedev
+  videos:
+    - channel: Emulate Dev Channel
+      title: Hello from the local YouTube emulator.
+      description: A seeded video for local integration tests.
+```
+
+`strict_scopes` rejects tokens the emulator did not issue and enforces expiry, revocation, and requested scopes. Seed references use channel titles, handles, channel IDs, email addresses, or explicit IDs depending on the object. See the [YouTube documentation](/docs/youtube) for OAuth, API keys, channels, videos, uploads, playlists, comments, subscriptions, captions, taxonomy, activities, channel sections, webhooks, and control routes.

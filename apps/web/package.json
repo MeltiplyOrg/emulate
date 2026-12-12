@@ -26,6 +26,7 @@
     "@emulators/expo": "workspace:*",
     "@emulators/facebook": "workspace:*",
     "@emulators/tiktok": "workspace:*",
+    "@emulators/youtube": "workspace:*",
     "@emulators/github": "workspace:*",
     "@emulators/google": "workspace:*",
     "@emulators/linear": "workspace:*",
