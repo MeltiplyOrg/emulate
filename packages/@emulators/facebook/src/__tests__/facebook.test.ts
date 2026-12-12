@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createServer } from "@emulators/core";
 import facebookPlugin, { issueUserToken, seedFromConfig, type FacebookSeedConfig } from "../index.js";
+import { getFacebookStore } from "../store.js";
 
 const base = "http://localhost:4020";
 const token = "dev-token";
@@ -901,8 +902,35 @@ describe("Facebook webhooks, strict scopes, and reset", () => {
     const before = await api(server, `/v27.0/${testPageId}/feed`);
     expect((await json(before)).data.length).toBeGreaterThan(1);
 
+    const fs = getFacebookStore(server.store);
+    fs.instagramContainers.insert({
+      container_id: "1790000000000001",
+      ig_user_id: "17841405309211844",
+      page_id: testPageId,
+      media_type: "IMAGE",
+      media_url: "https://example.com/image.jpg",
+      caption: null,
+      children: [],
+      status: "FINISHED",
+      created_time: new Date().toISOString(),
+    });
+    fs.instagramMedia.insert({
+      media_id: "1791000000000001",
+      ig_user_id: "17841405309211844",
+      page_id: testPageId,
+      caption: null,
+      media_type: "IMAGE",
+      media_url: "https://example.com/image.jpg",
+      permalink: "https://www.instagram.com/p/1791000000000001/",
+      timestamp: new Date().toISOString(),
+      like_count: 0,
+      comments_count: 0,
+    });
+
     const reset = await api(server, "/_facebook/reset", { method: "POST" }, null);
     expect(reset.status).toBe(200);
+    expect(fs.instagramContainers.all()).toEqual([]);
+    expect(fs.instagramMedia.all()).toEqual([]);
     const after = await api(server, `/v27.0/${testPageId}/feed`);
     const body = await json(after);
     expect(body.data).toHaveLength(1);
