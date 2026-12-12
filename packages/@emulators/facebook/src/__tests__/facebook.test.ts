@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createServer } from "@emulators/core";
 import facebookPlugin, { issueUserToken, seedFromConfig, type FacebookSeedConfig } from "../index.js";
-import { getFacebookStore } from "../store.js";
+import { getAccessTokens, getFacebookStore } from "../store.js";
 
 const base = "http://localhost:4020";
 const token = "dev-token";
@@ -272,6 +272,26 @@ describe("Facebook object reads and authentication", () => {
       name: "Instagram API Test User",
       profile_picture_url: "https://example.com/instagramapitestuser.jpg",
     });
+  });
+
+  it("issues a distinct Page token when broader user scopes are required", async () => {
+    const server = setup();
+    const user = getFacebookStore(server.store).users.findOneBy("facebook_id", testUserId)!;
+    const limited = issueUserToken(server.store, undefined, user, clientId, ["public_profile", "pages_show_list"]);
+    const broad = issueUserToken(server.store, undefined, user, clientId, [
+      "public_profile",
+      "pages_show_list",
+      "instagram_content_publish",
+    ]);
+    const first = await api(server, `/v27.0/${testPageId}?fields=id,access_token`, {}, limited);
+    const second = await api(server, `/v27.0/${testPageId}?fields=id,access_token`, {}, broad);
+    expect(first.status).toBe(200);
+    expect(second.status).toBe(200);
+    const firstToken = (await json(first)).access_token;
+    const secondToken = (await json(second)).access_token;
+    expect(secondToken).not.toBe(firstToken);
+    expect(getAccessTokens(server.store).get(firstToken)?.scopes).not.toContain("instagram_content_publish");
+    expect(getAccessTokens(server.store).get(secondToken)?.scopes).toContain("instagram_content_publish");
   });
 
   it("serves the control inspector before generic object routes", async () => {
