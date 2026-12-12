@@ -358,6 +358,15 @@ export interface InspectorTab {
   href: string;
 }
 
+export function renderInspectorTable(rows: Array<Record<string, unknown>>, columns: string[]): string {
+  if (!rows.length) return `<div class="empty">No records</div>`;
+  const head = columns.map((column) => `<th>${escapeHtml(column)}</th>`).join("");
+  const body = rows
+    .map((row) => `<tr>${columns.map((column) => `<td>${escapeHtml(String(row[column] ?? ""))}</td>`).join("")}</tr>`)
+    .join("");
+  return `<div class="inspector-scroll"><table class="inspector-table"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
+}
+
 export function renderJsonDetails(label: string, value: unknown, open = false): string {
   const text = JSON.stringify(value, null, 2) ?? "";
   const bounded = text.length > 65536 ? `${text.slice(0, 65536)}\n[remaining data omitted from preview]` : text;
