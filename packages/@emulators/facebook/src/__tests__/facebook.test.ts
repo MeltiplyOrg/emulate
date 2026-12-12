@@ -221,7 +221,7 @@ describe("Facebook object reads and authentication", () => {
     const server = setup();
     const response = await api(
       server,
-      "/v27.0/me/accounts?fields=id,name,username,access_token,picture.type(square),category,tasks",
+      "/v27.0/me/accounts?fields=id,name,username,access_token,picture.type(square),category,tasks,fan_count,followers_count",
     );
     expect(response.status).toBe(200);
     const body = await json(response);
@@ -231,6 +231,8 @@ describe("Facebook object reads and authentication", () => {
       name: "Emulate Dev Page",
       username: "emulatedevpage",
       category: "Software",
+      fan_count: 128,
+      followers_count: 140,
       picture: { data: { url: expect.any(String), width: 50, height: 50 } },
       tasks: expect.arrayContaining(["CREATE_CONTENT", "MANAGE", "ANALYZE"]),
     });
