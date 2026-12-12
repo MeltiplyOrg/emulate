@@ -20,10 +20,6 @@ export {
   cors,
   serve,
   forwardedRequestOrigin,
-  parseBoolean,
-  parseInteger,
-  parseJsonValue,
-  readParams,
   assertPortFree,
   type ContentfulStatusCode,
   type CorsOptions,
@@ -34,6 +30,7 @@ export {
   type Next,
   type ServeOptions,
 } from "./http.js";
+export { parseBoolean, parseInteger, parseJsonValue, readParams } from "./params.js";
 export { type ServicePlugin, type RouteContext, type RegisterOptions } from "./plugin.js";
 export {
   WebhookDispatcher,
