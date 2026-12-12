@@ -431,6 +431,19 @@ describe("YouTube channels and videos", () => {
     expect((await json(after)).items).toEqual([]);
   });
 
+  it("uses a configured public base URL when a proxy rewrites the backend host", async () => {
+    const publicBase = "https://youtube.googleapis.com";
+    const server = createServer(youtubePlugin, { baseUrl: publicBase });
+    youtubePlugin.seed?.(server.store, publicBase);
+    const init = await server.app.request(`${base}/upload/youtube/v3/videos?uploadType=resumable&part=snippet`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ snippet: { title: "Proxied upload" } }),
+    });
+    expect(init.status).toBe(200);
+    expect(init.headers.get("location")).toContain("https://youtube.googleapis.com/upload/youtube/v3/videos/");
+  });
+
   it("preserves adapter mount paths in resumable upload locations", async () => {
     const mountedBase = `${base}/mounted/youtube`;
     const server = createServer(youtubePlugin, { baseUrl: mountedBase });
