@@ -203,7 +203,7 @@ export function selectedFields(
 export function serializeInstagramUser(user: InstagramUser, fields?: string[]): Record<string, unknown> {
   return selectedFields(
     {
-      id: user.instagram_id,
+      id: user.app_scoped_id,
       user_id: user.instagram_id,
       username: user.username,
       name: user.name,

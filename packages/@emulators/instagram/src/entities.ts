@@ -7,6 +7,7 @@ export type InstagramContainerStatus = "EXPIRED" | "ERROR" | "FINISHED" | "IN_PR
 
 export interface InstagramUser extends Entity {
   instagram_id: string;
+  app_scoped_id: string;
   username: string;
   name: string;
   biography: string | null;
@@ -132,6 +133,7 @@ export interface InstagramPendingCode {
 
 export interface InstagramSeedUser {
   id?: string;
+  app_scoped_id?: string;
   username: string;
   name?: string;
   biography?: string;
