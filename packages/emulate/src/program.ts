@@ -207,6 +207,16 @@ Facebook Graph API coverage:
   Inspect Graph objects, OAuth state, webhooks, and redacted state at /_facebook; reset with POST /_facebook/reset.
   Docs: https://emulate.dev/docs/facebook
 
+TikTok Open API coverage:
+  Serves Login Kit authorization with exact redirect and PKCE validation, access token rotation and revocation,
+  client credentials, user info, video list and query, creator info, direct video and photo posts, Creator Inbox,
+  resumable byte-ranged uploads, publish status, comments, research reads, and publish webhooks.
+  Content posting validates privacy, interaction booleans, unaudited-client privacy, upload chunk size and order,
+  and ownership for publish IDs. Status responses preserve TikTok's publicaly_available_post_id spelling.
+  Unknown bearer tokens are permissive by default; set tiktok.strict_scopes to enforce issued tokens and scopes.
+  Inspect content, OAuth state, webhooks, and redacted state at /_tiktok; reset with POST /_tiktok/reset.
+  Docs: https://emulate.dev/docs/tiktok
+
 Microsoft OAuth coverage:
   Refresh tokens are bound to the issuing client and require its client_id and client_secret, or client_secret_basic.
   Legacy refresh records without a stored client binding remain supported.

@@ -16,6 +16,7 @@ import { shopify } from "./shopify";
 import { slack } from "./slack";
 import { stripe } from "./stripe";
 import { threads } from "./threads";
+import { tiktok } from "./tiktok";
 import { twilio } from "./twilio";
 import { vercel } from "./vercel";
 import { webauthn } from "./webauthn";
@@ -43,6 +44,7 @@ export const consoleServices: ConsoleService[] = [
   slack,
   stripe,
   threads,
+  tiktok,
   twilio,
   vercel,
   webauthn,

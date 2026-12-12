@@ -39,6 +39,7 @@ All services listen on IPv4 loopback (`127.0.0.1`) by default:
 | Threads   | 4018        |
 | Instagram | 4019        |
 | Facebook  | 4020        |
+| TikTok    | 4021        |
 
 ## CLI
 
@@ -117,7 +118,7 @@ For GitHub App tests, inspect secret-free minted installation-token metadata at 
 
 | Option | Default | Description |
 |--------|---------|-------------|
-| `service` | *(required)* | `'vercel'`, `'github'`, `'google'`, `'slack'`, `'apple'`, `'microsoft'`, `'okta'`, `'aws'`, `'resend'`, `'stripe'`, `'mongoatlas'`, `'clerk'`, `'linear'`, `'twilio'`, `'ai'`, `'expo'`, `'webauthn'`, `'shopify'`, `'threads'`, `'instagram'`, or `'facebook'` |
+| `service` | *(required)* | `'vercel'`, `'github'`, `'google'`, `'slack'`, `'apple'`, `'microsoft'`, `'okta'`, `'aws'`, `'resend'`, `'stripe'`, `'mongoatlas'`, `'clerk'`, `'linear'`, `'twilio'`, `'ai'`, `'expo'`, `'webauthn'`, `'shopify'`, `'threads'`, `'instagram'`, `'facebook'`, or `'tiktok'` |
 | `port` | `4000` | Port for the HTTP server |
 | `hostname` | `127.0.0.1` | Listening address for built-in and custom emulators |
 | `seed` | none | Inline seed data (same shape as YAML config) |
@@ -508,6 +509,24 @@ facebook:
     - page: Emulate Dev Page
       message: Hello from the local Facebook emulator.
 
+tiktok:
+  strict_scopes: false
+  publish_processing_ms: 0
+  oauth_clients:
+    - client_key: tiktok-local-app
+      client_secret: tiktok-local-secret
+      name: Local TikTok App
+      redirect_uris:
+        - http://localhost:3000/api/auth/callback/tiktok
+  users:
+    - username: tiktokapitestuser
+      display_name: TikTok API Test User
+      bio_description: Local test profile
+  videos:
+    - username: tiktokapitestuser
+      title: Hello from the local TikTok emulator.
+      video_description: Hello from the local TikTok emulator. #emulation
+
 webauthn:
   rp_id: localhost
 ```
@@ -580,6 +599,7 @@ LINEAR_EMULATOR_URL=http://localhost:4012
 THREADS_EMULATOR_URL=http://localhost:4018
 INSTAGRAM_EMULATOR_URL=http://localhost:4019
 FACEBOOK_EMULATOR_URL=http://localhost:4020
+TIKTOK_EMULATOR_URL=http://localhost:4021
 ```
 
 Then use these in your app to construct API and OAuth URLs. See each service's skill for SDK-specific override instructions.

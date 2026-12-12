@@ -25,6 +25,7 @@ export const PAGE_TITLES: Record<string, string> = {
   threads: "Threads API",
   instagram: "Instagram Platform API",
   facebook: "Facebook Graph API",
+  tiktok: "TikTok Open API",
   authentication: "Authentication",
   architecture: "Architecture",
 };

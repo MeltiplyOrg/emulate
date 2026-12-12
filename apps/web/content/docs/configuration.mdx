@@ -654,3 +654,27 @@ facebook:
 ```
 
 `strict_scopes` rejects tokens the emulator did not issue and enforces expiry and requested scopes. Seed references use `username` as the stable key for a configured user because Facebook people do not have public usernames; the user `key` field controls that reference. Seeded roles control Page task enforcement. See the [Facebook documentation](/docs/facebook) for OAuth, users, Pages, publishing, comments, likes, insights, search, webhooks, and control routes.
+
+## TikTok Seed Config
+
+```yaml
+tiktok:
+  strict_scopes: false
+  publish_processing_ms: 0
+  oauth_clients:
+    - client_key: tiktok-local-app
+      client_secret: tiktok-local-secret
+      name: Local TikTok App
+      redirect_uris:
+        - http://localhost:3000/api/auth/callback/tiktok
+  users:
+    - username: tiktokapitestuser
+      display_name: TikTok API Test User
+      bio_description: Local test profile
+  videos:
+    - username: tiktokapitestuser
+      title: Hello from the local TikTok emulator.
+      video_description: Hello from the local TikTok emulator. #emulation
+```
+
+`strict_scopes` rejects tokens the emulator did not issue and enforces expiry, revocation, and requested scopes. `publish_processing_ms` keeps pull-from-URL publishes in a processing state for the specified number of milliseconds. Seeded videos and comments reference their owner with `username`. See the [TikTok documentation](/docs/tiktok) for OAuth, user and video reads, direct posting, Creator Inbox, byte-ranged upload, comments, Research API reads, webhooks, and control routes.

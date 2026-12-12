@@ -47,6 +47,7 @@ const SERVICE_NAME_LIST = [
   "threads",
   "instagram",
   "facebook",
+  "tiktok",
 ] as const;
 export type ServiceName = (typeof SERVICE_NAME_LIST)[number];
 export const SERVICE_NAMES: readonly ServiceName[] = SERVICE_NAME_LIST;
@@ -778,7 +779,8 @@ export const SERVICE_REGISTRY: Record<ServiceName, ServiceEntry> = {
       return { plugin: mod.threadsPlugin, seedFromConfig: mod.seedFromConfig };
     },
     defaultFallback(cfg) {
-      const firstUsername = (cfg?.users as Array<{ username?: string }> | undefined)?.[0]?.username ?? "threadsapitestuser";
+      const firstUsername =
+        (cfg?.users as Array<{ username?: string }> | undefined)?.[0]?.username ?? "threadsapitestuser";
       return {
         login: firstUsername,
         id: 1,
@@ -820,7 +822,9 @@ export const SERVICE_REGISTRY: Record<ServiceName, ServiceEntry> = {
             timestamp: "2026-01-01T12:00:00.000Z",
           },
         ],
-        locations: [{ name: "Ho Chi Minh City", address: "Ho Chi Minh City, Vietnam", latitude: 10.8231, longitude: 106.6297 }],
+        locations: [
+          { name: "Ho Chi Minh City", address: "Ho Chi Minh City, Vietnam", latitude: 10.8231, longitude: 106.6297 },
+        ],
       },
     },
   },
@@ -833,7 +837,8 @@ export const SERVICE_REGISTRY: Record<ServiceName, ServiceEntry> = {
       return { plugin: mod.instagramPlugin, seedFromConfig: mod.seedFromConfig };
     },
     defaultFallback(cfg) {
-      const firstUsername = (cfg?.users as Array<{ username?: string }> | undefined)?.[0]?.username ?? "instagramapitestuser";
+      const firstUsername =
+        (cfg?.users as Array<{ username?: string }> | undefined)?.[0]?.username ?? "instagramapitestuser";
       return {
         login: firstUsername,
         id: 1,
@@ -943,7 +948,16 @@ export const SERVICE_REGISTRY: Record<ServiceName, ServiceEntry> = {
             roles: [
               {
                 username: "facebookapitestuser",
-                tasks: ["ADVERTISE", "ANALYZE", "CREATE_CONTENT", "MANAGE", "MANAGE_LEADS", "MESSAGING", "MODERATE", "VIEW_MONETIZATION_INSIGHTS"],
+                tasks: [
+                  "ADVERTISE",
+                  "ANALYZE",
+                  "CREATE_CONTENT",
+                  "MANAGE",
+                  "MANAGE_LEADS",
+                  "MESSAGING",
+                  "MODERATE",
+                  "VIEW_MONETIZATION_INSIGHTS",
+                ],
               },
             ],
           },
@@ -952,6 +966,59 @@ export const SERVICE_REGISTRY: Record<ServiceName, ServiceEntry> = {
           {
             page: "Emulate Dev Page",
             message: "Hello from the local Facebook emulator.",
+          },
+        ],
+      },
+    },
+  },
+  tiktok: {
+    label: "TikTok Open API emulator",
+    endpoints:
+      "Login Kit OAuth, user info, video list and query, creator info, direct post, photo post, inbox upload, chunked uploads, publish status, comments, research reads, webhooks, inspector",
+    async load() {
+      const mod = await import("@emulators/tiktok");
+      return { plugin: mod.tiktokPlugin, seedFromConfig: mod.seedFromConfig };
+    },
+    defaultFallback(cfg) {
+      const firstUsername =
+        (cfg?.users as Array<{ username?: string }> | undefined)?.[0]?.username ?? "tiktokapitestuser";
+      return {
+        login: firstUsername,
+        id: 1,
+        scopes: [
+          "user.info.basic",
+          "user.info.profile",
+          "user.info.stats",
+          "video.list",
+          "video.publish",
+          "video.upload",
+          "research.data.basic",
+          "research.data.video",
+        ],
+      };
+    },
+    initConfig: {
+      tiktok: {
+        oauth_clients: [
+          {
+            client_key: "tiktok-local-app",
+            client_secret: "tiktok-local-secret",
+            name: "Local TikTok App",
+            redirect_uris: ["http://localhost:3000/api/auth/callback/tiktok"],
+          },
+        ],
+        users: [
+          {
+            username: "tiktokapitestuser",
+            display_name: "TikTok API Test User",
+            bio_description: "Local test profile",
+          },
+        ],
+        videos: [
+          {
+            username: "tiktokapitestuser",
+            title: "Hello from the local TikTok emulator.",
+            video_description: "Hello from the local TikTok emulator. #emulation",
           },
         ],
       },
