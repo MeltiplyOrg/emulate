@@ -218,14 +218,19 @@ describe("Facebook object reads and authentication", () => {
 
   it("lists /me/accounts with Page access tokens, categories, and tasks", async () => {
     const server = setup();
-    const response = await api(server, "/v27.0/me/accounts");
+    const response = await api(
+      server,
+      "/v27.0/me/accounts?fields=id,name,username,access_token,picture.type(square),category,tasks",
+    );
     expect(response.status).toBe(200);
     const body = await json(response);
     expect(body.data).toHaveLength(1);
     expect(body.data[0]).toMatchObject({
       id: testPageId,
       name: "Emulate Dev Page",
+      username: "emulatedevpage",
       category: "Software",
+      picture: { data: { url: expect.any(String), width: 50, height: 50 } },
       tasks: expect.arrayContaining(["CREATE_CONTENT", "MANAGE", "ANALYZE"]),
     });
     expect(body.data[0].access_token).toMatch(/^EAA/);

@@ -104,6 +104,7 @@ function insertPage(store: Store, input: FacebookSeedPage): FacebookPage {
   return fs.pages.insert({
     page_id: pageId,
     name: input.name,
+    username: input.username ?? null,
     category: input.category ?? "Community",
     category_list: input.category_list ?? [{ id: "2600", name: input.category ?? "Community" }],
     about: input.about ?? null,

@@ -140,6 +140,7 @@ function checkWriteParts(c: Context, body: Record<string, unknown>): Response | 
       "contentOwnerDetails",
       "localizations",
       "recordingDetails",
+      "paidProductPlacementDetails",
       "fileDetails",
       "processingDetails",
       "suggestions",
@@ -246,6 +247,7 @@ async function videosList(c: Context, ctx: YouTubeRouteContext): Promise<Respons
     "contentDetails",
     "status",
     "statistics",
+    "processingDetails",
     "player",
     "topicDetails",
     "recordingDetails",
@@ -294,7 +296,13 @@ async function videosList(c: Context, ctx: YouTubeRouteContext): Promise<Respons
 async function videosUpdate(c: Context, ctx: YouTubeRouteContext): Promise<Response> {
   const auth = writeAccess(c, ctx);
   if (auth instanceof Response) return auth;
-  const badPart = invalidPart(c, "videos", ["snippet", "status", "localizations", "recordingDetails"]);
+  const badPart = invalidPart(c, "videos", [
+    "snippet",
+    "status",
+    "localizations",
+    "recordingDetails",
+    "paidProductPlacementDetails",
+  ]);
   if (badPart) return badPart;
   const body = await readJson(c);
   const mismatch = checkWriteParts(c, body);
@@ -324,7 +332,23 @@ async function videosUpdate(c: Context, ctx: YouTubeRouteContext): Promise<Respo
     category_id: typeof snippet.categoryId === "string" ? snippet.categoryId : video.category_id,
     privacy_status: typeof status.privacyStatus === "string" ? status.privacyStatus : video.privacy_status,
     embeddable: typeof status.embeddable === "boolean" ? status.embeddable : video.embeddable,
-    made_for_kids: typeof status.madeForKids === "boolean" ? status.madeForKids : video.made_for_kids,
+    made_for_kids:
+      typeof status.selfDeclaredMadeForKids === "boolean"
+        ? status.selfDeclaredMadeForKids
+        : typeof status.madeForKids === "boolean"
+          ? status.madeForKids
+          : video.made_for_kids,
+    contains_synthetic_media:
+      typeof status.containsSyntheticMedia === "boolean"
+        ? status.containsSyntheticMedia
+        : video.contains_synthetic_media,
+    has_paid_product_placement:
+      typeof body.paidProductPlacementDetails === "object" &&
+      body.paidProductPlacementDetails &&
+      !Array.isArray(body.paidProductPlacementDetails) &&
+      typeof (body.paidProductPlacementDetails as Record<string, unknown>).hasPaidProductPlacement === "boolean"
+        ? ((body.paidProductPlacementDetails as Record<string, unknown>).hasPaidProductPlacement as boolean)
+        : video.has_paid_product_placement,
   });
   return c.json(selectResource(serializeVideo(updated!, channelTitle(ctx, updated!.channel_id)), parts(c)));
 }
@@ -420,6 +444,12 @@ function createVideo(ctx: YouTubeRouteContext, channelId: string, metadata: Reco
     typeof metadata.status === "object" && metadata.status && !Array.isArray(metadata.status)
       ? (metadata.status as Record<string, unknown>)
       : {};
+  const paidProductPlacement =
+    typeof metadata.paidProductPlacementDetails === "object" &&
+    metadata.paidProductPlacementDetails &&
+    !Array.isArray(metadata.paidProductPlacementDetails)
+      ? (metadata.paidProductPlacementDetails as Record<string, unknown>)
+      : {};
   const videoId = nextYouTubeId(ctx.store, "video");
   const video = ys.videos.insert({
     video_id: videoId,
@@ -438,10 +468,15 @@ function createVideo(ctx: YouTubeRouteContext, channelId: string, metadata: Reco
     projection: "rectangular",
     upload_status: "uploaded",
     privacy_status: typeof status.privacyStatus === "string" ? status.privacyStatus : "private",
-    license: "youtube",
-    embeddable: true,
-    public_stats_viewable: true,
-    made_for_kids: status.madeForKids === true,
+    license: typeof status.license === "string" ? status.license : "youtube",
+    embeddable: typeof status.embeddable === "boolean" ? status.embeddable : true,
+    public_stats_viewable: typeof status.publicStatsViewable === "boolean" ? status.publicStatsViewable : true,
+    made_for_kids:
+      typeof status.selfDeclaredMadeForKids === "boolean"
+        ? status.selfDeclaredMadeForKids
+        : status.madeForKids === true,
+    contains_synthetic_media: typeof status.containsSyntheticMedia === "boolean" ? status.containsSyntheticMedia : null,
+    has_paid_product_placement: paidProductPlacement.hasPaidProductPlacement === true,
     view_count: 0,
     like_count: 0,
     comment_count: 0,
@@ -474,6 +509,7 @@ async function videosInsert(c: Context, ctx: YouTubeRouteContext): Promise<Respo
     "contentDetails",
     "localizations",
     "recordingDetails",
+    "paidProductPlacementDetails",
   ]);
   if (badPart) return badPart;
   const uploadType = c.req.query("uploadType");

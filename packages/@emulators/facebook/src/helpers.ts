@@ -319,6 +319,7 @@ export function serializeFacebookPage(page: FacebookPage, fields?: string[]): Re
     {
       id: page.page_id,
       name: page.name,
+      username: page.username,
       category: page.category,
       category_list: page.category_list,
       about: page.about,

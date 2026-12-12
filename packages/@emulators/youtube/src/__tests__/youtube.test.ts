@@ -335,10 +335,11 @@ describe("YouTube channels and videos", () => {
     const server = setup();
     const init = await api(
       server,
-      `/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status`,
+      `/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status,paidProductPlacementDetails`,
       jsonBody({
         snippet: { title: "Resumable upload", description: "Created in chunks", categoryId: "22" },
-        status: { privacyStatus: "private" },
+        status: { privacyStatus: "private", license: "youtube", embeddable: true, containsSyntheticMedia: false },
+        paidProductPlacementDetails: { hasPaidProductPlacement: true },
       }),
     );
     expect(init.status).toBe(200);
@@ -361,9 +362,13 @@ describe("YouTube channels and videos", () => {
     const video = await json(complete);
     expect(video.snippet.title).toBe("Resumable upload");
     expect(video.status.privacyStatus).toBe("private");
+    expect(video.status.containsSyntheticMedia).toBe(false);
+    expect(video.paidProductPlacementDetails.hasPaidProductPlacement).toBe(true);
 
-    const listed = await api(server, `/youtube/v3/videos?part=snippet&id=${video.id}`);
-    expect((await json(listed)).items[0].id).toBe(video.id);
+    const listed = await api(server, `/youtube/v3/videos?part=snippet,status,processingDetails&id=${video.id}`);
+    const listedVideo = (await json(listed)).items[0];
+    expect(listedVideo.id).toBe(video.id);
+    expect(listedVideo.processingDetails.processingStatus).toBe("succeeded");
   });
 });
 

@@ -87,6 +87,7 @@ const USER_FIELDS = new Set([
 const PAGE_FIELDS = new Set([
   "id",
   "name",
+  "username",
   "category",
   "category_list",
   "about",
@@ -1187,13 +1188,15 @@ function serializeAccounts(
         category: page.category,
         category_list: page.category_list,
         name: page.name,
+        username: page.username,
+        picture: { data: { height: 50, is_silhouette: false, url: page.picture_url, width: 50 } },
         id: page.page_id,
         tasks,
       },
     ];
   });
   const fields = fieldList(c);
-  const allowed = new Set(["id", "access_token", "category", "category_list", "name", "tasks"]);
+  const allowed = new Set(["id", "access_token", "category", "category_list", "name", "username", "picture", "tasks"]);
   const invalid = requireKnownFields(c, fields, allowed);
   if (invalid) return invalid;
   const page = paginatedOrError(c, rows, 25, 100);
