@@ -87,7 +87,9 @@ function stringListParam(value: unknown): string[] {
 }
 
 function normalizeUsername(value: unknown): string[] {
-  return stringListParam(value).map((item) => item.replace(/^@/, "").toLowerCase()).filter(Boolean);
+  return stringListParam(value)
+    .map((item) => item.replace(/^@/, "").toLowerCase())
+    .filter(Boolean);
 }
 
 function authUserOrResponse(
@@ -109,13 +111,17 @@ function findUserByUsername(ctx: InstagramApiContext, username: string): Instagr
 
 function findMedia(ctx: InstagramApiContext, id: string): InstagramMedia | undefined {
   const ts = getInstagramStore(ctx.store);
-  const media = ts.media.findOneBy("media_id", id) ?? ts.media.findOneBy("legacy_instagram_media_id" as never, id as never);
+  const media =
+    ts.media.findOneBy("media_id", id) ?? ts.media.findOneBy("legacy_instagram_media_id" as never, id as never);
   return media && !media.deleted ? media : undefined;
 }
 
 function findComment(ctx: InstagramApiContext, id: string): InstagramComment | undefined {
   const ts = getInstagramStore(ctx.store);
-  return ts.comments.findOneBy("comment_id", id) ?? ts.comments.findOneBy("legacy_instagram_comment_id" as never, id as never);
+  return (
+    ts.comments.findOneBy("comment_id", id) ??
+    ts.comments.findOneBy("legacy_instagram_comment_id" as never, id as never)
+  );
 }
 
 function findContainer(ctx: InstagramApiContext, id: string): InstagramContainer | undefined {
@@ -147,7 +153,11 @@ function resolveObject(ctx: InstagramApiContext, id: string, authenticated: Inst
   return undefined;
 }
 
-function requireObjectFields(c: Context<AppEnv>, requested: string[] | undefined, allowed: Set<string>): Response | null {
+function requireObjectFields(
+  c: Context<AppEnv>,
+  requested: string[] | undefined,
+  allowed: Set<string>,
+): Response | null {
   if (!requested) return null;
   const invalid = requested.find((field) => !allowed.has(field) && field !== "id");
   return invalid ? invalidParameterError(c, `Invalid field: ${invalid}`) : null;
@@ -214,13 +224,20 @@ const COMMENT_FIELDS = new Set([
 const CONTAINER_FIELDS = new Set(["copyright_check_status", "status", "status_code"]);
 const HASHTAG_FIELDS = new Set(["name"]);
 
-function serializeContainer(container: InstagramContainer, ctx: InstagramApiContext, fields?: string[]): Record<string, unknown> {
+function serializeContainer(
+  container: InstagramContainer,
+  ctx: InstagramApiContext,
+  fields?: string[],
+): Record<string, unknown> {
   const status = containerStatus(container, processingMs(ctx));
   const all: Record<string, unknown> = {
     id: container.container_id,
     status_code: status,
-    status: status === "ERROR" ? container.error_message ?? "ERROR" : undefined,
-    copyright_check_status: { matches_found: false, status: status === "FINISHED" || status === "PUBLISHED" ? "completed" : "in_progress" },
+    status: status === "ERROR" ? (container.error_message ?? "ERROR") : undefined,
+    copyright_check_status: {
+      matches_found: false,
+      status: status === "FINISHED" || status === "PUBLISHED" ? "completed" : "in_progress",
+    },
   };
   const names = fields ?? ["id", "status_code"];
   const out: Record<string, unknown> = {};
@@ -236,8 +253,8 @@ function serializeContainer(container: InstagramContainer, ctx: InstagramApiCont
 
 function newestFirst<T extends { timestamp?: string; created_ms?: number; id: number }>(items: T[]): T[] {
   return [...items].sort((a, b) => {
-    const aTime = a.timestamp ? parseTime(a.timestamp) : a.created_ms ?? 0;
-    const bTime = b.timestamp ? parseTime(b.timestamp) : b.created_ms ?? 0;
+    const aTime = a.timestamp ? parseTime(a.timestamp) : (a.created_ms ?? 0);
+    const bTime = b.timestamp ? parseTime(b.timestamp) : (b.created_ms ?? 0);
     if (aTime !== bTime) return bTime - aTime;
     return b.id - a.id;
   });
@@ -294,7 +311,12 @@ function dispatchCommentWebhook(ctx: InstagramApiContext, comment: InstagramComm
   void ctx.webhooks.dispatch("comments", undefined, payload, "instagram");
 }
 
-function paginatedOrError<T>(c: Context<AppEnv>, items: T[], defaultLimit = 25, maxLimit = 100): { data: T[]; paging: Record<string, unknown> } | Response {
+function paginatedOrError<T>(
+  c: Context<AppEnv>,
+  items: T[],
+  defaultLimit = 25,
+  maxLimit = 100,
+): { data: T[]; paging: Record<string, unknown> } | Response {
   try {
     return paginateMeta(items, c, { defaultLimit, maxLimit });
   } catch (error) {
@@ -337,7 +359,13 @@ async function objectGet(c: Context<AppEnv>, ctx: InstagramApiContext): Promise<
   return c.json(serializeInstagramHashtag(resolved.hashtag, fields));
 }
 
-function serializeMediaPage(ctx: InstagramApiContext, c: Context<AppEnv>, media: InstagramMedia[], defaultLimit = 25, maxLimit = 100): Response {
+function serializeMediaPage(
+  ctx: InstagramApiContext,
+  c: Context<AppEnv>,
+  media: InstagramMedia[],
+  defaultLimit = 25,
+  maxLimit = 100,
+): Response {
   const fields = fieldList(c);
   const invalid = requireObjectFields(c, fields, MEDIA_FIELDS);
   if (invalid) return invalid;
@@ -369,7 +397,8 @@ function userMedia(ctx: InstagramApiContext, user: InstagramUser, productType?: 
         if (media.deleted || media.is_carousel_item) return false;
         if (productType && media.media_product_type !== productType) return false;
         if (!productType && media.media_product_type === "STORY") return false;
-        if (media.media_product_type === "STORY" && Date.now() - parseTime(media.timestamp) > 24 * 60 * 60 * 1000) return false;
+        if (media.media_product_type === "STORY" && Date.now() - parseTime(media.timestamp) > 24 * 60 * 60 * 1000)
+          return false;
         return true;
       }),
   );
@@ -383,7 +412,15 @@ function businessDiscovery(c: Context<AppEnv>, ctx: InstagramApiContext): Respon
   const target = findUserByUsername(ctx, username);
   if (!target) return notFoundError(c, "The requested Instagram professional account was not found.");
   if (target.is_private) return invalidParameterError(c, "The requested account is private.");
-  const requested = fieldList(c) ?? ["username", "name", "profile_picture_url", "followers_count", "follows_count", "media_count", "media"];
+  const requested = fieldList(c) ?? [
+    "username",
+    "name",
+    "profile_picture_url",
+    "followers_count",
+    "follows_count",
+    "media_count",
+    "media",
+  ];
   const output: Record<string, unknown> = {};
   for (const field of requested) {
     if (field === "media") {
@@ -420,7 +457,10 @@ function publishingLimit(c: Context<AppEnv>, ctx: InstagramApiContext, user: Ins
   const sinceMs = Math.max(sinceSeconds * 1000, dayCutoff());
   const count = getInstagramStore(ctx.store)
     .media.findBy("owner_instagram_id", user.instagram_id)
-    .filter((media) => !media.deleted && !media.is_carousel_item && media.api_published && parseTime(media.timestamp) >= sinceMs).length;
+    .filter(
+      (media) =>
+        !media.deleted && !media.is_carousel_item && media.api_published && parseTime(media.timestamp) >= sinceMs,
+    ).length;
   const all: Record<string, unknown> = {
     quota_usage: count,
     config: { quota_total: 50, quota_duration: 86400 },
@@ -455,7 +495,9 @@ function userInsights(c: Context<AppEnv>, ctx: InstagramApiContext, user: Instag
   ]);
   const invalidMetric = metricNames.find((metric) => !valid.has(metric));
   if (invalidMetric) return invalidParameterError(c, `Invalid metric: ${invalidMetric}`);
-  const media = getInstagramStore(ctx.store).media.findBy("owner_instagram_id", user.instagram_id).filter((item) => !item.deleted);
+  const media = getInstagramStore(ctx.store)
+    .media.findBy("owner_instagram_id", user.instagram_id)
+    .filter((item) => !item.deleted);
   const totals: Record<string, number> = {
     accounts_engaged: media.reduce((sum, item) => sum + item.reach, 0),
     comments: media.reduce((sum, item) => sum + item.comments_count, 0),
@@ -515,7 +557,10 @@ function mediaInsights(c: Context<AppEnv>, ctx: InstagramApiContext, media: Inst
   const invalidMetric = metricNames.find((metric) => !valid.has(metric));
   if (invalidMetric) return invalidParameterError(c, `Invalid metric: ${invalidMetric}`);
   if (media.media_product_type === "STORY" && media.views < 5) {
-    return metaError(c, 400, "(#10) Not enough viewers for the media to show insights", { type: "OAuthException", code: 10 });
+    return metaError(c, 400, "(#10) Not enough viewers for the media to show insights", {
+      type: "OAuthException",
+      code: 10,
+    });
   }
   const values: Record<string, number> = {
     comments: media.comments_count,
@@ -563,7 +608,9 @@ function recordHashtagQuery(ctx: InstagramApiContext, user: InstagramUser, hasht
   }
   const already = events.some((event) => event.user_instagram_id === user.instagram_id && event.hashtag === normalized);
   if (!already) {
-    const unique = new Set(events.filter((event) => event.user_instagram_id === user.instagram_id).map((event) => event.hashtag));
+    const unique = new Set(
+      events.filter((event) => event.user_instagram_id === user.instagram_id).map((event) => event.hashtag),
+    );
     if (unique.size >= 30) return false;
     events.push({ user_instagram_id: user.instagram_id, hashtag: normalized, at: Date.now() });
   }
@@ -578,9 +625,13 @@ async function hashtagSearch(c: Context<AppEnv>, ctx: InstagramApiContext): Prom
   if (!query) return invalidParameterError(c, "The q parameter is required.");
   if (!userId) return invalidParameterError(c, "The user_id parameter is required.");
   const target = findUser(ctx, userId, result.user);
-  if (!target || target.instagram_id !== result.user.instagram_id) return invalidParameterError(c, "The user_id must identify the app user.");
+  if (!target || target.instagram_id !== result.user.instagram_id)
+    return invalidParameterError(c, "The user_id must identify the app user.");
   if (!recordHashtagQuery(ctx, result.user, query)) {
-    return invalidParameterError(c, "You have reached the maximum of 30 unique hashtag searches in a rolling 7 day period.");
+    return invalidParameterError(
+      c,
+      "You have reached the maximum of 30 unique hashtag searches in a rolling 7 day period.",
+    );
   }
   const normalized = query.replace(/^#/, "").toLowerCase();
   const ts = getInstagramStore(ctx.store);
@@ -591,19 +642,30 @@ async function hashtagSearch(c: Context<AppEnv>, ctx: InstagramApiContext): Prom
   return c.json({ data: [{ id: hashtag.hashtag_id }] });
 }
 
-function hashtagMedia(c: Context<AppEnv>, ctx: InstagramApiContext, hashtag: InstagramHashtag, recent: boolean): Response {
+function hashtagMedia(
+  c: Context<AppEnv>,
+  ctx: InstagramApiContext,
+  hashtag: InstagramHashtag,
+  recent: boolean,
+): Response {
   const result = authUserOrResponse(c, ctx, "basic");
   if (result instanceof Response) return result;
   if (!recordHashtagQuery(ctx, result.user, hashtag.name)) {
-    return invalidParameterError(c, "You have reached the maximum of 30 unique hashtag searches in a rolling 7 day period.");
+    return invalidParameterError(
+      c,
+      "You have reached the maximum of 30 unique hashtag searches in a rolling 7 day period.",
+    );
   }
   const ts = getInstagramStore(ctx.store);
   const items = ts.media
     .all()
-    .filter((media) => !media.deleted && !media.is_carousel_item && hashtagsInText(media.caption).includes(hashtag.name))
+    .filter(
+      (media) => !media.deleted && !media.is_carousel_item && hashtagsInText(media.caption).includes(hashtag.name),
+    )
     .sort((a, b) => {
       if (recent) return parseTime(b.timestamp) - parseTime(a.timestamp);
-      const engagement = (item: InstagramMedia) => item.like_count + item.comments_count + item.shares + item.saves + item.views;
+      const engagement = (item: InstagramMedia) =>
+        item.like_count + item.comments_count + item.shares + item.saves + item.views;
       return engagement(b) - engagement(a);
     });
   return serializeMediaPage(ctx, c, items, 25, recent ? 100 : 200);
@@ -611,11 +673,13 @@ function hashtagMedia(c: Context<AppEnv>, ctx: InstagramApiContext, hashtag: Ins
 
 function recentlySearchedHashtags(c: Context<AppEnv>, ctx: InstagramApiContext, user: InstagramUser): Response {
   const cutoff = weekCutoff();
-  const names = [...new Set(
-    getHashtagSearchEvents(ctx.store)
-      .filter((event) => event.user_instagram_id === user.instagram_id && event.at >= cutoff)
-      .map((event) => event.hashtag),
-  )];
+  const names = [
+    ...new Set(
+      getHashtagSearchEvents(ctx.store)
+        .filter((event) => event.user_instagram_id === user.instagram_id && event.at >= cutoff)
+        .map((event) => event.hashtag),
+    ),
+  ];
   const ts = getInstagramStore(ctx.store);
   return c.json({
     data: names
@@ -646,7 +710,9 @@ async function edgeGet(c: Context<AppEnv>, ctx: InstagramApiContext): Promise<Re
       return serializeMediaPage(ctx, c, newestFirst(tagged));
     }
     if (edge === "mentioned_media") {
-      const mentioned = ts.media.all().filter((media) => !media.deleted && media.mentioned_usernames.includes(user.username));
+      const mentioned = ts.media
+        .all()
+        .filter((media) => !media.deleted && media.mentioned_usernames.includes(user.username));
       return serializeMediaPage(ctx, c, newestFirst(mentioned));
     }
     if (edge === "mentioned_comment") {
@@ -655,14 +721,23 @@ async function edgeGet(c: Context<AppEnv>, ctx: InstagramApiContext): Promise<Re
       return serializeCommentPage(ctx, c, newestFirst(comments));
     }
     if (edge === "collaborative_media") {
-      const collaborative = ts.media.all().filter((media) => !media.deleted && media.collaborator_usernames.includes(user.username));
+      const collaborative = ts.media
+        .all()
+        .filter((media) => !media.deleted && media.collaborator_usernames.includes(user.username));
       return serializeMediaPage(ctx, c, newestFirst(collaborative));
     }
     if (edge === "collaborative_media_comments") {
       const collaborativeIds = new Set(
-        ts.media.all().filter((media) => media.collaborator_usernames.includes(user.username)).map((media) => media.media_id),
+        ts.media
+          .all()
+          .filter((media) => media.collaborator_usernames.includes(user.username))
+          .map((media) => media.media_id),
       );
-      return serializeCommentPage(ctx, c, newestFirst(ts.comments.all().filter((comment) => collaborativeIds.has(comment.media_id))));
+      return serializeCommentPage(
+        ctx,
+        c,
+        newestFirst(ts.comments.all().filter((comment) => collaborativeIds.has(comment.media_id))),
+      );
     }
     if (edge === "business_discovery") return businessDiscovery(c, ctx);
     if (edge === "content_publishing_limit") {
@@ -703,7 +778,8 @@ async function edgeGet(c: Context<AppEnv>, ctx: InstagramApiContext): Promise<Re
       const insightAuth = authUserOrResponse(c, ctx, "insights");
       if (insightAuth instanceof Response) return insightAuth;
       if (media.owner_instagram_id !== result.user.instagram_id) return permissionError(c, "media owner access");
-      if (media.is_carousel_item) return invalidParameterError(c, "Insights data is not available for media within an Instagram Media album.");
+      if (media.is_carousel_item)
+        return invalidParameterError(c, "Insights data is not available for media within an Instagram Media album.");
       return mediaInsights(c, ctx, media);
     }
   }
@@ -737,7 +813,9 @@ function validUserTags(value: unknown): boolean {
   if (value === undefined || value === null) return true;
   const parsed = parseJsonValue(value);
   if (!Array.isArray(parsed)) return false;
-  return parsed.every((item) => item && typeof item === "object" && typeof (item as Record<string, unknown>).username === "string");
+  return parsed.every(
+    (item) => item && typeof item === "object" && typeof (item as Record<string, unknown>).username === "string",
+  );
 }
 
 async function createContainer(c: Context<AppEnv>, ctx: InstagramApiContext, target: InstagramUser): Promise<Response> {
@@ -750,7 +828,8 @@ async function createContainer(c: Context<AppEnv>, ctx: InstagramApiContext, tar
   const createdLastDay = ts.containers
     .findBy("owner_instagram_id", target.instagram_id)
     .filter((container) => container.created_ms >= dayCutoff()).length;
-  if (createdLastDay >= 400) return rateLimitError(c, "Application request limit reached: container creation limit exceeded.");
+  if (createdLastDay >= 400)
+    return rateLimitError(c, "Application request limit reached: container creation limit exceeded.");
 
   const caption = typeof params.caption === "string" ? params.caption : null;
   if (caption && utf8ByteLength(caption) > 2200) {
@@ -759,7 +838,8 @@ async function createContainer(c: Context<AppEnv>, ctx: InstagramApiContext, tar
   for (const key of ["is_carousel_item", "share_to_feed", "is_ai_generated"]) {
     if (invalidBooleanValue(params[key])) return invalidParameterError(c, `Invalid boolean value for ${key}.`);
   }
-  if (!validUserTags(params.user_tags)) return invalidParameterError(c, "user_tags must be a JSON array of objects with username values.");
+  if (!validUserTags(params.user_tags))
+    return invalidParameterError(c, "user_tags must be a JSON array of objects with username values.");
 
   const imageUrl = typeof params.image_url === "string" ? params.image_url : undefined;
   const videoUrl = typeof params.video_url === "string" ? params.video_url : undefined;
@@ -772,10 +852,12 @@ async function createContainer(c: Context<AppEnv>, ctx: InstagramApiContext, tar
   }
 
   const uploadType = params.upload_type === undefined ? "hosted" : String(params.upload_type);
-  if (!["hosted", "resumable"].includes(uploadType)) return invalidParameterError(c, "upload_type must be resumable when supplied.");
+  if (!["hosted", "resumable"].includes(uploadType))
+    return invalidParameterError(c, "upload_type must be resumable when supplied.");
   const isCarouselItem = parseBoolean(params.is_carousel_item, false);
   let mediaType = typeof params.media_type === "string" ? params.media_type.toUpperCase() : undefined;
-  if (!mediaType) mediaType = videoUrl ? "VIDEO" : imageUrl ? "IMAGE" : uploadType === "resumable" ? "VIDEO" : undefined;
+  if (!mediaType)
+    mediaType = videoUrl ? "VIDEO" : imageUrl ? "IMAGE" : uploadType === "resumable" ? "VIDEO" : undefined;
   const validTypes: InstagramMediaType[] = ["IMAGE", "VIDEO", "CAROUSEL", "REELS", "STORIES"];
   if (!mediaType || !validTypes.includes(mediaType as InstagramMediaType)) {
     return invalidParameterError(c, "media_type must be one of IMAGE, VIDEO, CAROUSEL, REELS, or STORIES.");
@@ -784,7 +866,8 @@ async function createContainer(c: Context<AppEnv>, ctx: InstagramApiContext, tar
 
   if (type === "CAROUSEL") {
     if (isCarouselItem) return invalidParameterError(c, "A carousel container cannot itself be a carousel item.");
-    if (imageUrl || videoUrl) return invalidParameterError(c, "Carousel containers cannot specify image_url or video_url.");
+    if (imageUrl || videoUrl)
+      return invalidParameterError(c, "Carousel containers cannot specify image_url or video_url.");
     const childIds = stringListParam(params.children);
     if (childIds.length < 2 || childIds.length > 20) {
       return invalidParameterError(c, "Carousel containers require between 2 and 20 children.");
@@ -795,12 +878,16 @@ async function createContainer(c: Context<AppEnv>, ctx: InstagramApiContext, tar
       if (!child || child.owner_instagram_id !== target.instagram_id) {
         return invalidParameterError(c, `Carousel child container ${childId} was not found.`);
       }
-      if (child.published_media_id) return invalidParameterError(c, `Carousel child container ${childId} has already been published.`);
+      if (child.published_media_id)
+        return invalidParameterError(c, `Carousel child container ${childId} has already been published.`);
       if (!parseBoolean(child.creation_params.is_carousel_item, false)) {
         return invalidParameterError(c, `Carousel child container ${childId} was not created as a carousel item.`);
       }
       if (["REELS", "STORIES", "CAROUSEL"].includes(child.media_type)) {
-        return invalidParameterError(c, "Carousel children must be image or video containers. Reels are not supported in carousels.");
+        return invalidParameterError(
+          c,
+          "Carousel children must be image or video containers. Reels are not supported in carousels.",
+        );
       }
       const childStatus = containerStatus(child, processingMs(ctx));
       if (childStatus === "EXPIRED" || childStatus === "ERROR") {
@@ -829,19 +916,24 @@ async function createContainer(c: Context<AppEnv>, ctx: InstagramApiContext, tar
     return c.json({ id: container.container_id });
   }
 
-  if (type === "IMAGE" && videoUrl) return invalidParameterError(c, "IMAGE containers require image_url, not video_url.");
+  if (type === "IMAGE" && videoUrl)
+    return invalidParameterError(c, "IMAGE containers require image_url, not video_url.");
   if (["VIDEO", "REELS"].includes(type) && imageUrl) {
     return invalidParameterError(c, `${type} containers require video_url, not image_url.`);
   }
   if (type === "REELS" && isCarouselItem) return invalidParameterError(c, "Reels cannot appear in carousels.");
   if (type === "STORIES" && caption) return invalidParameterError(c, "Captions are not supported for stories.");
   if (uploadType === "hosted" && !imageUrl && !videoUrl) {
-    return invalidParameterError(c, "A media container requires image_url or video_url unless upload_type is resumable.");
+    return invalidParameterError(
+      c,
+      "A media container requires image_url or video_url unless upload_type is resumable.",
+    );
   }
   if (uploadType === "resumable" && (imageUrl || videoUrl)) {
     return invalidParameterError(c, "Resumable upload containers cannot also specify image_url or video_url.");
   }
-  if (type === "IMAGE" && uploadType === "hosted" && !imageUrl) return invalidParameterError(c, "IMAGE containers require image_url.");
+  if (type === "IMAGE" && uploadType === "hosted" && !imageUrl)
+    return invalidParameterError(c, "IMAGE containers require image_url.");
   if (["VIDEO", "REELS"].includes(type) && uploadType === "hosted" && !videoUrl) {
     return invalidParameterError(c, `${type} containers require video_url.`);
   }
@@ -850,7 +942,9 @@ async function createContainer(c: Context<AppEnv>, ctx: InstagramApiContext, tar
   }
 
   const tagged = normalizeUsername(params.tagged_usernames);
-  const mentioned = caption ? [...new Set([...caption.matchAll(/@([A-Za-z0-9._]+)/g)].map((match) => match[1]!.toLowerCase()))] : [];
+  const mentioned = caption
+    ? [...new Set([...caption.matchAll(/@([A-Za-z0-9._]+)/g)].map((match) => match[1]!.toLowerCase()))]
+    : [];
   const collaborators = normalizeUsername(params.collaborators);
   const containerId = nextInstagramId(ctx.store, "container");
   const uploadUri = uploadType === "resumable" ? `${ctx.baseUrl}/ig-api-upload/v27.0/${containerId}` : null;
@@ -900,13 +994,14 @@ function mediaEntityFromContainer(
   const shortcode = randomShortcode();
   const surface = productType === "REELS" ? "reel" : "p";
   const caption = typeof params.caption === "string" ? params.caption : null;
-  const mediaUrl = typeof params.image_url === "string"
-    ? params.image_url
-    : typeof params.video_url === "string"
-      ? params.video_url
-      : container.upload_type === "resumable"
-        ? `${ctx.baseUrl}/media/${container.container_id}`
-        : null;
+  const mediaUrl =
+    typeof params.image_url === "string"
+      ? params.image_url
+      : typeof params.video_url === "string"
+        ? params.video_url
+        : container.upload_type === "resumable"
+          ? `${ctx.baseUrl}/media/${container.container_id}`
+          : null;
   const mediaId = nextInstagramId(ctx.store, "media");
   const legacyMediaId = nextInstagramId(ctx.store, "media");
   return ts.media.insert({
@@ -932,7 +1027,9 @@ function mediaEntityFromContainer(
     location_id: typeof params.location_id === "string" ? params.location_id : null,
     tagged_usernames: Array.isArray(params.tagged_usernames) ? params.tagged_usernames.map(String) : [],
     mentioned_usernames: Array.isArray(params.mentioned_usernames) ? params.mentioned_usernames.map(String) : [],
-    collaborator_usernames: Array.isArray(params.collaborator_usernames) ? params.collaborator_usernames.map(String) : [],
+    collaborator_usernames: Array.isArray(params.collaborator_usernames)
+      ? params.collaborator_usernames.map(String)
+      : [],
     user_tags: params.user_tags ?? null,
     product_tags: params.product_tags ?? null,
     trial_params: params.trial_params ?? null,
@@ -953,7 +1050,11 @@ function mediaEntityFromContainer(
   });
 }
 
-async function publishContainer(c: Context<AppEnv>, ctx: InstagramApiContext, target: InstagramUser): Promise<Response> {
+async function publishContainer(
+  c: Context<AppEnv>,
+  ctx: InstagramApiContext,
+  target: InstagramUser,
+): Promise<Response> {
   const result = authUserOrResponse(c, ctx, "publish");
   if (result instanceof Response) return result;
   const denied = ensureTargetUser(c, target, result.user);
@@ -969,21 +1070,35 @@ async function publishContainer(c: Context<AppEnv>, ctx: InstagramApiContext, ta
   if (container.published_media_id) return invalidParameterError(c, "This container has already been published.");
   const status = containerStatus(container, processingMs(ctx));
   if (status === "EXPIRED") return invalidParameterError(c, "The container expired before it was published.");
-  if (status === "ERROR") return invalidParameterError(c, container.error_message ?? "The container failed to complete the publishing process.");
-  if (status !== "FINISHED") return invalidParameterError(c, "The container is still in progress and is not ready to publish.");
+  if (status === "ERROR")
+    return invalidParameterError(
+      c,
+      container.error_message ?? "The container failed to complete the publishing process.",
+    );
+  if (status !== "FINISHED")
+    return invalidParameterError(c, "The container is still in progress and is not ready to publish.");
 
   const publishedLastDay = ts.media
     .findBy("owner_instagram_id", target.instagram_id)
-    .filter((media) => !media.deleted && !media.is_carousel_item && media.api_published && parseTime(media.timestamp) >= dayCutoff()).length;
+    .filter(
+      (media) =>
+        !media.deleted && !media.is_carousel_item && media.api_published && parseTime(media.timestamp) >= dayCutoff(),
+    ).length;
   if (publishedLastDay >= 50) return rateLimitError(c, "Application request limit reached: publishing limit exceeded.");
 
   const childMediaIds: string[] = [];
   if (container.media_type === "CAROUSEL") {
     for (const childContainerId of container.child_container_ids) {
       const childContainer = ts.containers.findOneBy("container_id", childContainerId)!;
-      const childMedia = mediaEntityFromContainer(ctx, childContainer, target, { carouselItem: true, productType: "FEED" });
+      const childMedia = mediaEntityFromContainer(ctx, childContainer, target, {
+        carouselItem: true,
+        productType: "FEED",
+      });
       childMediaIds.push(childMedia.media_id);
-      ts.containers.update(childContainer.id, { published_media_id: childMedia.media_id, status_override: "PUBLISHED" });
+      ts.containers.update(childContainer.id, {
+        published_media_id: childMedia.media_id,
+        status_override: "PUBLISHED",
+      });
     }
   }
 
@@ -992,7 +1107,8 @@ async function publishContainer(c: Context<AppEnv>, ctx: InstagramApiContext, ta
   ts.containers.update(container.id, { published_media_id: media.media_id, status_override: "PUBLISHED" });
   syncUserMediaCount(ctx, target);
   for (const tag of hashtagsInText(media.caption)) {
-    if (!ts.hashtags.findOneBy("name", tag)) ts.hashtags.insert({ hashtag_id: nextInstagramId(ctx.store, "hashtag"), name: tag });
+    if (!ts.hashtags.findOneBy("name", tag))
+      ts.hashtags.insert({ hashtag_id: nextInstagramId(ctx.store, "hashtag"), name: tag });
   }
   return c.json({ id: media.media_id });
 }
@@ -1027,18 +1143,28 @@ function createCommentRecord(
   return comment;
 }
 
-async function createComment(c: Context<AppEnv>, ctx: InstagramApiContext, media: InstagramMedia, parent: InstagramComment | null): Promise<Response> {
+async function createComment(
+  c: Context<AppEnv>,
+  ctx: InstagramApiContext,
+  media: InstagramMedia,
+  parent: InstagramComment | null,
+): Promise<Response> {
   const result = authUserOrResponse(c, ctx, "comments");
   if (result instanceof Response) return result;
   const params = await readParams(c);
-  const message = typeof params.message === "string" ? params.message : typeof params.text === "string" ? params.text : "";
+  const message =
+    typeof params.message === "string" ? params.message : typeof params.text === "string" ? params.text : "";
   if (!message.trim()) return invalidParameterError(c, "message is required.");
   if (!media.is_comment_enabled) return invalidParameterError(c, "Comments are disabled for this media.");
   const comment = createCommentRecord(ctx, media, result.user, message, parent);
   return c.json({ id: comment.comment_id });
 }
 
-async function postMentionReply(c: Context<AppEnv>, ctx: InstagramApiContext, target: InstagramUser): Promise<Response> {
+async function postMentionReply(
+  c: Context<AppEnv>,
+  ctx: InstagramApiContext,
+  target: InstagramUser,
+): Promise<Response> {
   const result = authUserOrResponse(c, ctx, "comments");
   if (result instanceof Response) return result;
   const denied = ensureTargetUser(c, target, result.user);
@@ -1104,7 +1230,8 @@ async function objectPost(c: Context<AppEnv>, ctx: InstagramApiContext): Promise
     const media = resolved.media;
     if (media.owner_instagram_id !== result.user.instagram_id) return permissionError(c, "media owner access");
     if (params.comment_enabled !== undefined) {
-      if (invalidBooleanValue(params.comment_enabled)) return invalidParameterError(c, "comment_enabled must be a boolean.");
+      if (invalidBooleanValue(params.comment_enabled))
+        return invalidParameterError(c, "comment_enabled must be a boolean.");
       ts.media.update(media.id, { is_comment_enabled: parseBoolean(params.comment_enabled, true) });
     }
     return c.json({ success: true });
@@ -1163,8 +1290,10 @@ async function resumableUpload(c: Context<AppEnv>, ctx: InstagramApiContext): Pr
   if (!container || container.owner_instagram_id !== result.user.instagram_id) {
     return metaError(c, 400, "unauthorized user request", { type: "OAuthException", code: 190 });
   }
-  if (container.upload_type !== "resumable") return invalidParameterError(c, "This container was not created with upload_type=resumable.");
-  if (containerStatus(container, processingMs(ctx)) === "EXPIRED") return invalidParameterError(c, "The upload container has expired.");
+  if (container.upload_type !== "resumable")
+    return invalidParameterError(c, "This container was not created with upload_type=resumable.");
+  if (containerStatus(container, processingMs(ctx)) === "EXPIRED")
+    return invalidParameterError(c, "The upload container has expired.");
 
   const offsetHeader = c.req.header("offset");
   const fileSizeHeader = c.req.header("file_size") ?? c.req.header("file-size");
@@ -1190,7 +1319,8 @@ async function resumableUpload(c: Context<AppEnv>, ctx: InstagramApiContext): Pr
   const bytes = body.byteLength;
   const declaredSize = fileSizeHeader && /^\d+$/.test(fileSizeHeader) ? Number(fileSizeHeader) : null;
   if (fileUrl && !isHttpUrl(fileUrl)) return invalidParameterError(c, "file_url must be a valid HTTP or HTTPS URL.");
-  if (!fileUrl && bytes === 0 && declaredSize !== 0) return invalidParameterError(c, "The upload request body is empty.");
+  if (!fileUrl && bytes === 0 && declaredSize !== 0)
+    return invalidParameterError(c, "The upload request body is empty.");
   if (declaredSize !== null && offset + bytes > declaredSize) {
     return invalidParameterError(c, "Uploaded bytes exceed the declared file_size.");
   }

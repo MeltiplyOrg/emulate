@@ -47,8 +47,12 @@ export function getPendingCodes(store: Store): Map<string, InstagramPendingCode>
   return codes;
 }
 
-export function getHashtagSearchEvents(store: Store): Array<{ user_instagram_id: string; hashtag: string; at: number }> {
-  let events = store.getData<Array<{ user_instagram_id: string; hashtag: string; at: number }>>("instagram.hashtagSearchEvents");
+export function getHashtagSearchEvents(
+  store: Store,
+): Array<{ user_instagram_id: string; hashtag: string; at: number }> {
+  let events = store.getData<Array<{ user_instagram_id: string; hashtag: string; at: number }>>(
+    "instagram.hashtagSearchEvents",
+  );
   if (!events) {
     events = [];
     store.setData("instagram.hashtagSearchEvents", events);

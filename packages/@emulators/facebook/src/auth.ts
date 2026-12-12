@@ -168,8 +168,9 @@ export function resolveFacebookAuth(c: Context, store: Store): FacebookAuthConte
 
   const authLogin = c.get("authUser")?.login;
   const user =
-    (authLogin ? fs.users.all().find((candidate) => candidate.email === authLogin || candidate.name === authLogin) : undefined) ??
-    fs.users.all()[0];
+    (authLogin
+      ? fs.users.all().find((candidate) => candidate.email === authLogin || candidate.name === authLogin)
+      : undefined) ?? fs.users.all()[0];
   if (!user) return invalidTokenError(c);
   return {
     token,

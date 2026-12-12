@@ -180,12 +180,14 @@ function baseFieldName(field: string): string {
 
 export function parseFields(input: string | undefined): string[] | undefined {
   if (input === undefined || input.trim() === "") return undefined;
-  return splitFieldsTopLevel(input)
-    .map(baseFieldName)
-    .filter(Boolean);
+  return splitFieldsTopLevel(input).map(baseFieldName).filter(Boolean);
 }
 
-export function selectedFields(all: Record<string, unknown>, requested: string[] | undefined, defaults: string[] = ["id"]) {
+export function selectedFields(
+  all: Record<string, unknown>,
+  requested: string[] | undefined,
+  defaults: string[] = ["id"],
+) {
   const names = requested ?? defaults;
   const out: Record<string, unknown> = {};
   for (const name of names) {
@@ -220,7 +222,11 @@ export function serializeInstagramUser(user: InstagramUser, fields?: string[]): 
   );
 }
 
-export function serializeInstagramMedia(store: Store, media: InstagramMedia, fields?: string[]): Record<string, unknown> {
+export function serializeInstagramMedia(
+  store: Store,
+  media: InstagramMedia,
+  fields?: string[],
+): Record<string, unknown> {
   const ts = getInstagramStore(store);
   const children = media.child_media_ids
     .map((id) => ts.media.findOneBy("media_id", id))
@@ -260,11 +266,17 @@ export function serializeInstagramMedia(store: Store, media: InstagramMedia, fie
   );
 }
 
-export function serializeInstagramComment(store: Store, comment: InstagramComment, fields?: string[]): Record<string, unknown> {
+export function serializeInstagramComment(
+  store: Store,
+  comment: InstagramComment,
+  fields?: string[],
+): Record<string, unknown> {
   const ts = getInstagramStore(store);
   const media = ts.media.findOneBy("media_id", comment.media_id);
   const replies = ts.comments.findBy("parent_comment_id", comment.comment_id);
-  const authorIsProfessional = Boolean(comment.author_instagram_id && ts.users.findOneBy("instagram_id", comment.author_instagram_id));
+  const authorIsProfessional = Boolean(
+    comment.author_instagram_id && ts.users.findOneBy("instagram_id", comment.author_instagram_id),
+  );
   return selectedFields(
     {
       id: comment.comment_id,

@@ -211,12 +211,14 @@ function baseFieldName(field: string): string {
 
 export function parseFields(input: string | undefined): string[] | undefined {
   if (input === undefined || input.trim() === "") return undefined;
-  return splitFieldsTopLevel(input)
-    .map(baseFieldName)
-    .filter(Boolean);
+  return splitFieldsTopLevel(input).map(baseFieldName).filter(Boolean);
 }
 
-export function selectedFields(all: Record<string, unknown>, requested: string[] | undefined, defaults: string[] = ["id"]) {
+export function selectedFields(
+  all: Record<string, unknown>,
+  requested: string[] | undefined,
+  defaults: string[] = ["id"],
+) {
   const names = requested ?? defaults;
   const out: Record<string, unknown> = {};
   for (const name of names) {
@@ -239,7 +241,6 @@ function pictureData(url: string, width = 50, height = 50) {
     },
   };
 }
-
 
 export function facebookCommentTargetPage(store: Store, comment: FacebookComment): FacebookPage | undefined {
   const fs = getFacebookStore(store);
@@ -276,7 +277,13 @@ export function facebookCommentTargetPage(store: Store, comment: FacebookComment
   return fs.pages.findOneBy("page_id", ownerId);
 }
 
-export function facebookActorReference(store: Store, actorType: "user" | "page", actorId: string, actorName: string, page?: FacebookPage): { id: string; name: string } {
+export function facebookActorReference(
+  store: Store,
+  actorType: "user" | "page",
+  actorId: string,
+  actorName: string,
+  page?: FacebookPage,
+): { id: string; name: string } {
   if (actorType === "page" || !page) return { id: actorId, name: actorName };
   const fs = getFacebookStore(store);
   const user = fs.users.findOneBy("facebook_id", actorId);
@@ -342,17 +349,18 @@ export function serializeFacebookPost(store: Store, post: FacebookPost, fields?:
       : post.object_type === "video"
         ? fs.videos.findOneBy("video_id", post.object_id ?? "")
         : undefined;
-  const attachment = post.link || object
-    ? {
-        data: [
-          {
-            ...(post.link ? { type: "link", url: post.link } : { type: post.object_type }),
-            ...(object ? { target: { id: post.object_id } } : {}),
-            ...(post.full_picture ? { media: { image: { src: post.full_picture } } } : {}),
-          },
-        ],
-      }
-    : undefined;
+  const attachment =
+    post.link || object
+      ? {
+          data: [
+            {
+              ...(post.link ? { type: "link", url: post.link } : { type: post.object_type }),
+              ...(object ? { target: { id: post.object_id } } : {}),
+              ...(post.full_picture ? { media: { image: { src: post.full_picture } } } : {}),
+            },
+          ],
+        }
+      : undefined;
   return selectedFields(
     {
       id: post.post_id,
@@ -463,7 +471,11 @@ export function serializeFacebookAlbum(album: FacebookAlbum, fields?: string[]):
   );
 }
 
-export function serializeFacebookComment(store: Store, comment: FacebookComment, fields?: string[]): Record<string, unknown> {
+export function serializeFacebookComment(
+  store: Store,
+  comment: FacebookComment,
+  fields?: string[],
+): Record<string, unknown> {
   const fs = getFacebookStore(store);
   const replies = fs.comments.findBy("parent_comment_id", comment.comment_id).filter((reply) => !reply.deleted);
   return selectedFields(
@@ -475,7 +487,13 @@ export function serializeFacebookComment(store: Store, comment: FacebookComment,
       comment_count: replies.length,
       comments: replies.length ? { data: replies.map((reply) => ({ id: reply.comment_id })) } : undefined,
       created_time: comment.created_time,
-      from: facebookActorReference(store, comment.author_type, comment.author_id, comment.author_name, facebookCommentTargetPage(store, comment)),
+      from: facebookActorReference(
+        store,
+        comment.author_type,
+        comment.author_id,
+        comment.author_name,
+        facebookCommentTargetPage(store, comment),
+      ),
       is_hidden: comment.is_hidden,
       is_private: comment.is_private,
       like_count: comment.like_count,
@@ -583,7 +601,11 @@ export function isHttpUrl(value: unknown): value is string {
   }
 }
 
-export function requireKnownFields(c: Context, fields: string[] | undefined, allowed: ReadonlySet<string>): Response | null {
+export function requireKnownFields(
+  c: Context,
+  fields: string[] | undefined,
+  allowed: ReadonlySet<string>,
+): Response | null {
   if (!fields) return null;
   const invalid = fields.find((field) => !allowed.has(field));
   if (invalid) {

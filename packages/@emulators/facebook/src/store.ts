@@ -27,7 +27,10 @@ export function getFacebookStore(store: Store) {
     likes: store.collection<FacebookLike>("facebook.likes", ["object_id", "actor_id"]),
     reviews: store.collection<FacebookReview>("facebook.reviews", ["page_id", "reviewer_user_id"]),
     oauthClients: store.collection<FacebookOAuthClient>("facebook.oauth_clients", ["client_id"]),
-    pageSubscriptions: store.collection<FacebookPageSubscription>("facebook.page_subscriptions", ["page_id", "client_id"]),
+    pageSubscriptions: store.collection<FacebookPageSubscription>("facebook.page_subscriptions", [
+      "page_id",
+      "client_id",
+    ]),
   };
 }
 
@@ -90,7 +93,12 @@ export function nextFacebookId(
     const collection = store.collection<any>(target.collection);
     const exists = () =>
       target.composite
-        ? collection.all().some((item: Record<string, unknown>) => String(item[target.field]).endsWith(`_${candidate}`) || item[target.field] === candidate)
+        ? collection
+            .all()
+            .some(
+              (item: Record<string, unknown>) =>
+                String(item[target.field]).endsWith(`_${candidate}`) || item[target.field] === candidate,
+            )
         : Boolean(collection.findOneBy(target.field, candidate));
     while (exists()) {
       next += 1;
@@ -111,5 +119,9 @@ export function makePostId(ownerId: string, numericPart: string): string {
 }
 
 export function pageScopedUserId(pageInternalId: number, userInternalId: number): string {
-  return (700000000000000n + BigInt(userInternalId) * 100000n + BigInt(Math.max(0, pageInternalId % 100000))).toString();
+  return (
+    700000000000000n +
+    BigInt(userInternalId) * 100000n +
+    BigInt(Math.max(0, pageInternalId % 100000))
+  ).toString();
 }

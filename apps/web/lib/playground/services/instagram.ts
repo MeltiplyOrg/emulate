@@ -48,7 +48,8 @@ const variables: ConsoleVariable[] = [
 export const instagram: ConsoleService = {
   name: "instagram",
   label: "Instagram",
-  description: "Instagram OAuth, professional accounts, media publishing, resumable uploads, comments, hashtags, and insights.",
+  description:
+    "Instagram OAuth, professional accounts, media publishing, resumable uploads, comments, hashtags, and insights.",
   variables,
   groups: [
     {
@@ -56,7 +57,8 @@ export const instagram: ConsoleService = {
       presets: [
         {
           label: "Approve sign-in",
-          description: "Stands in for choosing the seeded Instagram professional account and keeps the returned authorization code.",
+          description:
+            "Stands in for choosing the seeded Instagram professional account and keeps the returned authorization code.",
           method: "POST",
           path: "/oauth/authorize/callback",
           headers: FORM,
@@ -161,7 +163,8 @@ export const instagram: ConsoleService = {
         },
         {
           label: "Complete hosted-file upload",
-          description: "Completes the resumable upload with a hosted file URL. Run Create resumable reel session first.",
+          description:
+            "Completes the resumable upload with a hosted file URL. Run Create resumable reel session first.",
           method: "POST",
           path: "/ig-api-upload/v27.0/{{container_id}}",
           headers: {
@@ -233,7 +236,8 @@ export const instagram: ConsoleService = {
         },
         {
           label: "Media insights",
-          description: "Returns deterministic likes, comments, reach, shares, saves, and views for the captured media id.",
+          description:
+            "Returns deterministic likes, comments, reach, shares, saves, and views for the captured media id.",
           method: "GET",
           path: "/v27.0/{{media_id}}/insights?metric=likes,comments,reach,shares,saved,views&period=lifetime",
           headers: BEARER,

@@ -181,12 +181,14 @@ function baseFieldName(field: string): string {
 
 export function parseFields(input: string | undefined): string[] | undefined {
   if (input === undefined || input.trim() === "") return undefined;
-  return splitFieldsTopLevel(input)
-    .map(baseFieldName)
-    .filter(Boolean);
+  return splitFieldsTopLevel(input).map(baseFieldName).filter(Boolean);
 }
 
-export function selectedFields(all: Record<string, unknown>, requested: string[] | undefined, defaults: string[] = ["id"]) {
+export function selectedFields(
+  all: Record<string, unknown>,
+  requested: string[] | undefined,
+  defaults: string[] = ["id"],
+) {
   const names = requested ?? defaults;
   const out: Record<string, unknown> = {};
   for (const name of names) {
@@ -243,7 +245,11 @@ export function replyCount(store: Store, media: ThreadsMedia, includeHidden = fa
 }
 
 export function isHidden(media: ThreadsMedia): boolean {
-  return ["HIDDEN", "COVERED", "BLOCKED", "RESTRICTED"].includes(media.hide_status) || media.reply_approval_status === "pending" || media.reply_approval_status === "ignored";
+  return (
+    ["HIDDEN", "COVERED", "BLOCKED", "RESTRICTED"].includes(media.hide_status) ||
+    media.reply_approval_status === "pending" ||
+    media.reply_approval_status === "ignored"
+  );
 }
 
 export function serializeThreadsMedia(

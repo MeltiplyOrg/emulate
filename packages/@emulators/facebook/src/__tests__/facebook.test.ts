@@ -21,7 +21,12 @@ function setup(config?: FacebookSeedConfig) {
   return server;
 }
 
-function api(server: Server, path: string, init: RequestInit = {}, accessToken: string | null = token): Promise<Response> {
+function api(
+  server: Server,
+  path: string,
+  init: RequestInit = {},
+  accessToken: string | null = token,
+): Promise<Response> {
   const headers = new Headers(init.headers);
   if (accessToken) headers.set("Authorization", `Bearer ${accessToken}`);
   return server.app.request(`${base}${path}`, { ...init, headers });
@@ -47,7 +52,9 @@ async function json(response: Response): Promise<any> {
   return response.json();
 }
 
-function authorizationParams(scope = "public_profile,email,pages_show_list,pages_manage_posts,pages_read_engagement,pages_manage_metadata,pages_manage_engagement,read_insights,publish_video") {
+function authorizationParams(
+  scope = "public_profile,email,pages_show_list,pages_manage_posts,pages_read_engagement,pages_manage_metadata,pages_manage_engagement,read_insights,publish_video",
+) {
   return new URLSearchParams({
     client_id: clientId,
     redirect_uri: redirectUri,
@@ -72,12 +79,14 @@ async function completeAuthorize(server: Server, scope?: string) {
 }
 
 async function exchangeCode(server: Server, code: string) {
-  const exchange = await server.app.request(`${base}/v27.0/oauth/access_token?${new URLSearchParams({
-    client_id: clientId,
-    client_secret: clientSecret,
-    redirect_uri: redirectUri,
-    code,
-  })}`);
+  const exchange = await server.app.request(
+    `${base}/v27.0/oauth/access_token?${new URLSearchParams({
+      client_id: clientId,
+      client_secret: clientSecret,
+      redirect_uri: redirectUri,
+      code,
+    })}`,
+  );
   expect(exchange.status).toBe(200);
   return json(exchange);
 }
@@ -150,7 +159,10 @@ describe("Facebook object reads and authentication", () => {
 
   it("reads Page details and the seeded post object with exact composite IDs", async () => {
     const server = setup();
-    const pageResponse = await api(server, `/v27.0/${testPageId}?fields=id,name,category,category_list,about,fan_count,is_published`);
+    const pageResponse = await api(
+      server,
+      `/v27.0/${testPageId}?fields=id,name,category,category_list,about,fan_count,is_published`,
+    );
     expect(pageResponse.status).toBe(200);
     expect(await json(pageResponse)).toMatchObject({
       id: testPageId,
@@ -161,7 +173,10 @@ describe("Facebook object reads and authentication", () => {
       is_published: true,
     });
 
-    const postResponse = await api(server, `/v27.0/${firstPostId}?fields=id,message,created_time,permalink_url,from,privacy,is_published`);
+    const postResponse = await api(
+      server,
+      `/v27.0/${firstPostId}?fields=id,message,created_time,permalink_url,from,privacy,is_published`,
+    );
     expect(postResponse.status).toBe(200);
     expect(await json(postResponse)).toMatchObject({
       id: firstPostId,
@@ -185,12 +200,18 @@ describe("Facebook object reads and authentication", () => {
     expect(firstBody.data).toHaveLength(2);
     expect(firstBody.paging.next).toContain("after=");
     const after = new URL(firstBody.paging.next).searchParams.get("after")!;
-    const secondPage = await api(server, `/v27.0/${testPageId}/feed?fields=id,message&limit=2&after=${encodeURIComponent(after)}`);
+    const secondPage = await api(
+      server,
+      `/v27.0/${testPageId}/feed?fields=id,message&limit=2&after=${encodeURIComponent(after)}`,
+    );
     const secondBody = await json(secondPage);
     expect(secondBody.data.length).toBeGreaterThan(0);
     expect(secondBody.data[0].id).not.toBe(firstBody.data[0].id);
 
-    const filtered = await api(server, `/v27.0/${testPageId}/feed?since=2026-01-01T12:00:00Z&until=2026-01-01T13:00:00Z`);
+    const filtered = await api(
+      server,
+      `/v27.0/${testPageId}/feed?since=2026-01-01T12:00:00Z&until=2026-01-01T13:00:00Z`,
+    );
     const filteredBody = await json(filtered);
     expect(filteredBody.data.map((post: any) => post.id)).toEqual([firstPostId]);
   });
@@ -246,12 +267,14 @@ describe("Facebook OAuth and token lifecycle", () => {
     expect(body).toMatchObject({ token_type: "bearer", expires_in: 3600 });
     expect(body.access_token).toMatch(/^EAA/);
 
-    const replay = await server.app.request(`${base}/v27.0/oauth/access_token?${new URLSearchParams({
-      client_id: clientId,
-      client_secret: clientSecret,
-      redirect_uri: redirectUri,
-      code,
-    })}`);
+    const replay = await server.app.request(
+      `${base}/v27.0/oauth/access_token?${new URLSearchParams({
+        client_id: clientId,
+        client_secret: clientSecret,
+        redirect_uri: redirectUri,
+        code,
+      })}`,
+    );
     expect(replay.status).toBe(400);
     expect((await json(replay)).error.message).toBe("Invalid verification code format.");
   });
@@ -262,7 +285,10 @@ describe("Facebook OAuth and token lifecycle", () => {
     params.set("response_type", "token granted_scopes");
     const callbackParams = new URLSearchParams(Object.fromEntries(params));
     callbackParams.set("user_id", testUserId);
-    const callback = await server.app.request(`${base}/dialog/oauth/callback`, form(Object.fromEntries(callbackParams)));
+    const callback = await server.app.request(
+      `${base}/dialog/oauth/callback`,
+      form(Object.fromEntries(callbackParams)),
+    );
     expect(callback.status).toBe(302);
     const location = callback.headers.get("location")!;
     const fragment = new URLSearchParams(location.split("#")[1]);
@@ -275,19 +301,25 @@ describe("Facebook OAuth and token lifecycle", () => {
 
   it("exchanges short-lived tokens for long-lived tokens and debugs token metadata", async () => {
     const server = setup();
-    const user = server.store.collection<any>("facebook.users", ["facebook_id", "email"]).findOneBy("facebook_id", testUserId);
+    const user = server.store
+      .collection<any>("facebook.users", ["facebook_id", "email"])
+      .findOneBy("facebook_id", testUserId);
     const shortToken = issueUserToken(server.store, undefined, user, clientId, ["public_profile", "email"]);
-    const exchanged = await server.app.request(`${base}/v27.0/oauth/access_token?${new URLSearchParams({
-      client_id: clientId,
-      client_secret: clientSecret,
-      grant_type: "fb_exchange_token",
-      fb_exchange_token: shortToken,
-    })}`);
+    const exchanged = await server.app.request(
+      `${base}/v27.0/oauth/access_token?${new URLSearchParams({
+        client_id: clientId,
+        client_secret: clientSecret,
+        grant_type: "fb_exchange_token",
+        fb_exchange_token: shortToken,
+      })}`,
+    );
     expect(exchanged.status).toBe(200);
     const exchangedBody = await json(exchanged);
     expect(exchangedBody).toMatchObject({ token_type: "bearer", expires_in: 5184000 });
 
-    const debug = await server.app.request(`${base}/v27.0/debug_token?input_token=${exchangedBody.access_token}&access_token=${exchangedBody.access_token}`);
+    const debug = await server.app.request(
+      `${base}/v27.0/debug_token?input_token=${exchangedBody.access_token}&access_token=${exchangedBody.access_token}`,
+    );
     expect(debug.status).toBe(200);
     expect(await json(debug)).toMatchObject({
       data: {
@@ -303,25 +335,31 @@ describe("Facebook OAuth and token lifecycle", () => {
 
   it("creates and redeems client codes with machine IDs", async () => {
     const server = setup();
-    const user = server.store.collection<any>("facebook.users", ["facebook_id", "email"]).findOneBy("facebook_id", testUserId);
+    const user = server.store
+      .collection<any>("facebook.users", ["facebook_id", "email"])
+      .findOneBy("facebook_id", testUserId);
     const longToken = issueUserToken(server.store, undefined, user, clientId, ["public_profile"], { longLived: true });
-    const createCode = await server.app.request(`${base}/v27.0/oauth/client_code?${new URLSearchParams({
-      client_id: clientId,
-      client_secret: clientSecret,
-      redirect_uri: redirectUri,
-      access_token: longToken,
-    })}`);
+    const createCode = await server.app.request(
+      `${base}/v27.0/oauth/client_code?${new URLSearchParams({
+        client_id: clientId,
+        client_secret: clientSecret,
+        redirect_uri: redirectUri,
+        access_token: longToken,
+      })}`,
+    );
     expect(createCode.status).toBe(200);
     const created = await json(createCode);
     expect(created.code).toMatch(/^FBCODE/);
     expect(created.machine_id).toMatch(/^emu-/);
 
-    const redeemed = await server.app.request(`${base}/v27.0/oauth/access_token?${new URLSearchParams({
-      client_id: clientId,
-      redirect_uri: redirectUri,
-      code: created.code,
-      machine_id: created.machine_id,
-    })}`);
+    const redeemed = await server.app.request(
+      `${base}/v27.0/oauth/access_token?${new URLSearchParams({
+        client_id: clientId,
+        redirect_uri: redirectUri,
+        code: created.code,
+        machine_id: created.machine_id,
+      })}`,
+    );
     expect(redeemed.status).toBe(200);
     const redeemedBody = await json(redeemed);
     expect(redeemedBody).toMatchObject({ token_type: "bearer", expires_in: 5184000, machine_id: created.machine_id });
@@ -329,13 +367,17 @@ describe("Facebook OAuth and token lifecycle", () => {
 
   it("issues app tokens through client credentials and debugs them as APP tokens", async () => {
     const server = setup();
-    const response = await server.app.request(`${base}/v27.0/oauth/access_token?grant_type=client_credentials&client_id=${clientId}&client_secret=${clientSecret}`);
+    const response = await server.app.request(
+      `${base}/v27.0/oauth/access_token?grant_type=client_credentials&client_id=${clientId}&client_secret=${clientSecret}`,
+    );
     expect(response.status).toBe(200);
     const body = await json(response);
     expect(body.access_token).toBe(`${clientId}|${clientSecret}`);
     expect(body.token_type).toBe("bearer");
 
-    const debug = await server.app.request(`${base}/v27.0/debug_token?input_token=${encodeURIComponent(body.access_token)}&access_token=${encodeURIComponent(body.access_token)}`);
+    const debug = await server.app.request(
+      `${base}/v27.0/debug_token?input_token=${encodeURIComponent(body.access_token)}&access_token=${encodeURIComponent(body.access_token)}`,
+    );
     expect(await json(debug)).toMatchObject({
       data: {
         app_id: clientId,
@@ -349,7 +391,11 @@ describe("Facebook OAuth and token lifecycle", () => {
 describe("Facebook Pages publishing and object mutation", () => {
   it("creates a Page post and supports read-after-write field selection", async () => {
     const server = setup();
-    const response = await api(server, `/v27.0/${testPageId}/feed?fields=id,message,created_time,permalink_url`, form({ message: "A new local Page post" }));
+    const response = await api(
+      server,
+      `/v27.0/${testPageId}/feed?fields=id,message,created_time,permalink_url`,
+      form({ message: "A new local Page post" }),
+    );
     expect(response.status).toBe(200);
     const body = await json(response);
     expect(body.id).toMatch(new RegExp(`^${testPageId}_`));
@@ -385,19 +431,27 @@ describe("Facebook Pages publishing and object mutation", () => {
   it("validates scheduled publish windows and stores unpublished scheduled posts", async () => {
     const server = setup();
     const tooSoon = Math.floor((Date.now() + 5 * 60 * 1000) / 1000);
-    const invalid = await api(server, `/v27.0/${testPageId}/feed`, form({
-      message: "Too soon",
-      published: "false",
-      scheduled_publish_time: String(tooSoon),
-    }));
+    const invalid = await api(
+      server,
+      `/v27.0/${testPageId}/feed`,
+      form({
+        message: "Too soon",
+        published: "false",
+        scheduled_publish_time: String(tooSoon),
+      }),
+    );
     expect(invalid.status).toBe(400);
 
     const validTime = Math.floor((Date.now() + 2 * 60 * 60 * 1000) / 1000);
-    const valid = await api(server, `/v27.0/${testPageId}/feed?fields=id,message,is_published,scheduled_publish_time`, form({
-      message: "Scheduled local post",
-      published: "false",
-      scheduled_publish_time: String(validTime),
-    }));
+    const valid = await api(
+      server,
+      `/v27.0/${testPageId}/feed?fields=id,message,is_published,scheduled_publish_time`,
+      form({
+        message: "Scheduled local post",
+        published: "false",
+        scheduled_publish_time: String(validTime),
+      }),
+    );
     expect(valid.status).toBe(200);
     expect(await json(valid)).toMatchObject({
       message: "Scheduled local post",
@@ -426,11 +480,15 @@ describe("Facebook Pages publishing and object mutation", () => {
 
   it("publishes photos with post linkage, images metadata, and album counters", async () => {
     const server = setup();
-    const response = await api(server, `/v27.0/${testPageId}/photos`, form({
-      url: "https://example.com/photo.jpg",
-      caption: "A local photo",
-      album_id: "10151300000000001",
-    }));
+    const response = await api(
+      server,
+      `/v27.0/${testPageId}/photos`,
+      form({
+        url: "https://example.com/photo.jpg",
+        caption: "A local photo",
+        album_id: "10151300000000001",
+      }),
+    );
     expect(response.status).toBe(200);
     const body = await json(response);
     expect(body.id).toMatch(/^\d+$/);
@@ -452,11 +510,15 @@ describe("Facebook Pages publishing and object mutation", () => {
 
   it("publishes videos with video object metadata and linked feed posts", async () => {
     const server = setup();
-    const response = await api(server, `/v27.0/${testPageId}/videos`, form({
-      file_url: "https://example.com/video.mp4",
-      title: "Local video",
-      description: "A local video upload",
-    }));
+    const response = await api(
+      server,
+      `/v27.0/${testPageId}/videos`,
+      form({
+        file_url: "https://example.com/video.mp4",
+        title: "Local video",
+        description: "A local video upload",
+      }),
+    );
     expect(response.status).toBe(200);
     const { id } = await json(response);
     const video = await api(server, `/v27.0/${id}?fields=id,name,description,source,length,format,from`);
@@ -472,11 +534,15 @@ describe("Facebook Pages publishing and object mutation", () => {
 
   it("updates Page details and settings through documented field shapes", async () => {
     const server = setup();
-    const update = await api(server, `/v27.0/${testPageId}`, jsonBody({
-      about: "Updated local Page",
-      website: "https://example.com",
-      emails: ["hello@example.com"],
-    }));
+    const update = await api(
+      server,
+      `/v27.0/${testPageId}`,
+      jsonBody({
+        about: "Updated local Page",
+        website: "https://example.com",
+        emails: ["hello@example.com"],
+      }),
+    );
     expect(update.status).toBe(200);
     expect(await json(update)).toEqual({ success: true });
     const read = await api(server, `/v27.0/${testPageId}?fields=id,about,website,emails`);
@@ -486,9 +552,13 @@ describe("Facebook Pages publishing and object mutation", () => {
       emails: ["hello@example.com"],
     });
 
-    const settings = await api(server, `/v27.0/${testPageId}/settings`, jsonBody({
-      option: { USERS_CAN_POST: false },
-    }));
+    const settings = await api(
+      server,
+      `/v27.0/${testPageId}/settings`,
+      jsonBody({
+        option: { USERS_CAN_POST: false },
+      }),
+    );
     expect(settings.status).toBe(200);
     expect(await json(settings)).toEqual({ success: true });
     const settingsRead = await api(server, `/v27.0/${testPageId}/settings`);
@@ -499,7 +569,10 @@ describe("Facebook Pages publishing and object mutation", () => {
 describe("Facebook comments, likes, insights, and search", () => {
   it("lists seeded comments chronologically with summary metadata", async () => {
     const server = setup();
-    const response = await api(server, `/v27.0/${firstPostId}/comments?fields=id,message,from,can_comment&summary=true`);
+    const response = await api(
+      server,
+      `/v27.0/${firstPostId}/comments?fields=id,message,from,can_comment&summary=true`,
+    );
     expect(response.status).toBe(200);
     const body = await json(response);
     expect(body.data).toHaveLength(1);
@@ -541,7 +614,11 @@ describe("Facebook comments, likes, insights, and search", () => {
     expect(seededBody.data[0].from.id).toMatch(/^7\d{14}$/);
     expect(seededBody.data[0].from.id).not.toBe("102245000000001");
 
-    const created = await api(server, `/v27.0/${firstPostId}/comments?fields=id,from,message`, form({ message: "Moderated Page reply" }));
+    const created = await api(
+      server,
+      `/v27.0/${firstPostId}/comments?fields=id,from,message`,
+      form({ message: "Moderated Page reply" }),
+    );
     expect(created.status).toBe(200);
     expect(await json(created)).toMatchObject({
       message: "Moderated Page reply",
@@ -668,7 +745,13 @@ describe("Facebook comments, likes, insights, and search", () => {
 describe("Facebook webhooks, strict scopes, and reset", () => {
   it("installs subscribed_apps and emits feed-shaped Page webhook payloads", async () => {
     const server = setup();
-    server.webhooks.register({ url: "https://example.com/hook", events: ["feed"], active: true, owner: "facebook", id: 1 });
+    server.webhooks.register({
+      url: "https://example.com/hook",
+      events: ["feed"],
+      active: true,
+      owner: "facebook",
+      id: 1,
+    });
     const install = await api(server, `/v27.0/${testPageId}/subscribed_apps`, form({ subscribed_fields: "feed" }));
     expect(install.status).toBe(200);
     expect(await json(install)).toEqual({ success: "true" });

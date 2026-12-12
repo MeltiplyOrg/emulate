@@ -58,7 +58,10 @@ export interface InstagramMedia extends Entity {
   trial_params: unknown;
   audio_name: string | null;
   is_ai_generated: boolean;
-  copyright_check_status: { matches_found: boolean; status: "completed" | "error" | "in_progress" | "not_started" } | null;
+  copyright_check_status: {
+    matches_found: boolean;
+    status: "completed" | "error" | "in_progress" | "not_started";
+  } | null;
   media_url_omitted: boolean;
   boost_eligible: boolean;
   views: number;

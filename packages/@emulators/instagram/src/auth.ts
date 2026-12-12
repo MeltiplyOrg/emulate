@@ -70,7 +70,10 @@ export function resolveAppToken(store: Store, token: string): { client_id: strin
   return { client_id: client.client_id };
 }
 
-export function hasInstagramScope(scopes: string[], logical: "basic" | "publish" | "comments" | "insights" | "messages"): boolean {
+export function hasInstagramScope(
+  scopes: string[],
+  logical: "basic" | "publish" | "comments" | "insights" | "messages",
+): boolean {
   const accepted: Record<typeof logical, string[]> = {
     basic: ["instagram_business_basic", "instagram_basic"],
     publish: ["instagram_business_content_publish", "instagram_content_publish"],
@@ -139,15 +142,16 @@ export function requireInstagramUser(
   if (resolved instanceof Response) return resolved;
   if (!resolved.user || resolved.isAppToken) return invalidTokenError(c);
   if (logicalScope && !hasInstagramScope(resolved.scopes, logicalScope)) {
-    const permission = logicalScope === "publish"
-      ? "instagram_business_content_publish or instagram_content_publish"
-      : logicalScope === "comments"
-        ? "instagram_business_manage_comments or instagram_manage_comments"
-        : logicalScope === "messages"
-          ? "instagram_business_manage_messages or instagram_manage_messages"
-          : logicalScope === "insights"
-            ? "instagram_manage_insights"
-            : "instagram_business_basic or instagram_basic";
+    const permission =
+      logicalScope === "publish"
+        ? "instagram_business_content_publish or instagram_content_publish"
+        : logicalScope === "comments"
+          ? "instagram_business_manage_comments or instagram_manage_comments"
+          : logicalScope === "messages"
+            ? "instagram_business_manage_messages or instagram_manage_messages"
+            : logicalScope === "insights"
+              ? "instagram_manage_insights"
+              : "instagram_business_basic or instagram_basic";
     return permissionError(c, permission);
   }
   return { auth: resolved, user: resolved.user };
