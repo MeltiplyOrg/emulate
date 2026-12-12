@@ -58,12 +58,19 @@ export function rotateRefreshToken(
   store: Store,
   tokenMap: TokenMap | undefined,
   refreshToken: string,
+  clientKey?: string,
 ): { accessToken: string; refreshToken: string; record: TikTokTokenRecord } | null {
   const accessTokens = getAccessTokens(store);
   const refreshTokens = getRefreshTokens(store);
   const oldAccessToken = refreshTokens.get(refreshToken);
   const oldRecord = oldAccessToken ? accessTokens.get(oldAccessToken) : undefined;
-  if (!oldAccessToken || !oldRecord || oldRecord.revoked || (oldRecord.refresh_expires_at ?? 0) <= Date.now())
+  if (
+    !oldAccessToken ||
+    !oldRecord ||
+    oldRecord.revoked ||
+    (oldRecord.refresh_expires_at ?? 0) <= Date.now() ||
+    (clientKey && oldRecord.client_key !== clientKey)
+  )
     return null;
   const user = getTikTokStore(store).users.findOneBy("open_id", oldRecord.open_id ?? "");
   if (!user) return null;

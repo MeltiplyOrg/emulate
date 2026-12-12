@@ -84,11 +84,16 @@ export function issueYouTubeToken(
   return { accessToken, refreshToken, record };
 }
 
-export function useYouTubeRefreshToken(store: Store, tokenMap: TokenMap | undefined, refreshToken: string) {
+export function useYouTubeRefreshToken(
+  store: Store,
+  tokenMap: TokenMap | undefined,
+  refreshToken: string,
+  clientId?: string,
+) {
   const accessTokens = getAccessTokens(store);
   const refreshTokens = getRefreshTokens(store);
   const grant = refreshTokens.get(refreshToken);
-  if (!grant || grant.expires_at <= Date.now()) return null;
+  if (!grant || grant.expires_at <= Date.now() || (clientId && grant.client_id !== clientId)) return null;
   const user = getYouTubeStore(store).users.findOneBy("subject", grant.subject);
   if (!user) return null;
   return issueYouTubeToken(store, tokenMap, user, grant.client_id, grant.scopes, {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createServer } from "@emulators/core";
-import youtubePlugin, { seedFromConfig, type YouTubeSeedConfig } from "../index.js";
+import youtubePlugin, { getYouTubeStore, seedFromConfig, type YouTubeSeedConfig } from "../index.js";
 
 const base = "http://localhost:4022";
 const token = "dev-token";
@@ -117,6 +117,23 @@ describe("YouTube OAuth and error envelopes", () => {
     const rotated = await json(refresh);
     expect(rotated.access_token).not.toBe(first.access_token);
     expect(rotated.refresh_token).toBeUndefined();
+
+    getYouTubeStore(server.store).oauthClients.insert({
+      client_id: "other-youtube-client.apps.googleusercontent.com",
+      client_secret: "other-secret",
+      name: "Other client",
+      redirect_uris: [],
+    });
+    const wrongClient = await server.app.request(
+      `${base}/oauth2/token`,
+      form({
+        client_id: "other-youtube-client.apps.googleusercontent.com",
+        client_secret: "other-secret",
+        grant_type: "refresh_token",
+        refresh_token: first.refresh_token,
+      }),
+    );
+    expect(wrongClient.status).toBe(401);
 
     const secondRefresh = await server.app.request(
       `${base}/oauth2/token`,
