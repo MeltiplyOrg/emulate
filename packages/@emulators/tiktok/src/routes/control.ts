@@ -15,7 +15,10 @@ function tiktokState(store: Store) {
     users: fs.users.all(),
     videos: fs.videos.all(),
     comments: fs.comments.all(),
-    publishes: fs.publishes.all(),
+    publishes: fs.publishes.all().map((publish) => ({
+      ...publish,
+      upload_token: publish.upload_token ? "[redacted]" : null,
+    })),
     oauth_clients: fs.oauthClients.all().map((client) => ({ ...client, client_secret: "[redacted]" })),
     oauth: {
       access_tokens: [...getAccessTokens(store).entries()].map(([token, record]) => ({

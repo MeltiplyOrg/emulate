@@ -339,7 +339,10 @@ describe("TikTok content posting lifecycle", () => {
     const uploadUrl = (await json(init)).data.upload_url;
     expect(uploadUrl).not.toContain("//v2/upload");
     expect(new URL(uploadUrl).pathname).toMatch(/^\/v2\/upload\/publish\//);
-    expect(new URL(uploadUrl).searchParams.get("upload_token")).toBeTruthy();
+    const uploadToken = new URL(uploadUrl).searchParams.get("upload_token");
+    expect(uploadToken).toBeTruthy();
+    const state = await server.app.request(`${base}/_tiktok/state`);
+    expect(JSON.stringify(await json(state))).not.toContain(uploadToken!);
   });
 
   it("uploads chunked file content with byte accounting and creates the video only when complete", async () => {
