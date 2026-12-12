@@ -515,6 +515,17 @@ function createVideo(ctx: YouTubeRouteContext, channelId: string, metadata: Reco
   return video;
 }
 
+function firstForwarded(value: string | undefined): string | undefined {
+  return value?.split(",")[0]?.trim() || undefined;
+}
+
+function requestOrigin(c: Context, ctx: YouTubeRouteContext): string {
+  const host = firstForwarded(c.req.header("X-Forwarded-Host")) ?? firstForwarded(c.req.header("Host"));
+  if (!host) return ctx.baseUrl.replace(/\/+$/, "");
+  const proto = firstForwarded(c.req.header("X-Forwarded-Proto")) ?? new URL(c.req.url).protocol.replace(/:$/, "");
+  return `${proto}://${host}`;
+}
+
 async function videosInsert(c: Context, ctx: YouTubeRouteContext): Promise<Response> {
   const auth = writeAccessAny(c, ctx, [YOUTUBE_SCOPES.youtube, YOUTUBE_SCOPES.upload, YOUTUBE_SCOPES.forceSsl]);
   if (auth instanceof Response) return auth;
@@ -548,7 +559,7 @@ async function videosInsert(c: Context, ctx: YouTubeRouteContext): Promise<Respo
     return new Response(null, {
       status: 200,
       headers: {
-        Location: `${ctx.baseUrl.replace(/\/+$/, "")}/upload/youtube/v3/videos/${session.session_id}`,
+        Location: `${requestOrigin(c, ctx)}/upload/youtube/v3/videos/${session.session_id}`,
         "X-Upload-Upload-Type": "resumable",
       },
     });
