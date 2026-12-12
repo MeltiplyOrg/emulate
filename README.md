@@ -153,6 +153,60 @@ The port can also be set via `EMULATE_PORT` or `PORT` environment variables.
 
 For access from a container or another machine, use `npx emulate start --host 0.0.0.0`. Set `--base-url` to a URL reachable by those clients when using OAuth redirects or other advertised URLs.
 
+
+## GitHub Actions CI
+
+Use explicit ports when another project's tests need stable emulator URLs. Add `emulate` as a dev dependency, then commit an `emulate.config.yaml` such as:
+
+```yaml
+services:
+  threads:
+    emulator: threads
+    port: 4018
+  instagram:
+    emulator: instagram
+    port: 4019
+  facebook:
+    emulator: facebook
+    port: 4020
+  tiktok:
+    emulator: tiktok
+    port: 4021
+  youtube:
+    emulator: youtube
+    port: 4022
+```
+
+Start the services before the test command and wait until startup has opened every listener:
+
+```yaml
+# .github/workflows/test.yml
+name: test
+on: [push]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+      - name: Run tests with social API emulators
+        run: |
+          npx emulate start --config emulate.config.yaml > emulate.log 2>&1 &
+          emulator_pid=$!
+          trap 'kill $emulator_pid 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 30); do
+            grep -q "Ready\." emulate.log && break
+            sleep 1
+          done
+          grep -q "Ready\." emulate.log
+          npm test
+```
+
+Configure the project to call the emulators at their provider-style paths, such as `http://localhost:4018/v1.0/me` for Threads, `http://localhost:4019/v27.0/me` for Instagram, `http://localhost:4020/v27.0/me` for Facebook, `http://localhost:4021/v2/user/info/` for TikTok, and `http://localhost:4022/youtube/v3/channels` for YouTube. emulate does not intercept the providers' public hostnames inside another project's workflow. Unknown bearer tokens are permissive by default so API-shape tests can start without OAuth; configure strict scopes and complete local OAuth when the test needs credential validation.
+
 To control a local emulator from an MCP client, run `npx emulate mcp`. The server supports protocol `2026-07-28` and legacy versions, runs `list` calls alongside a pending start, queues other commands, and answers `notifications/cancelled`. Results remove terminal escapes and redact URL credentials and sensitive query values while preserving clean URLs. See the [MCP server guide](https://emulate.dev/docs/mcp) for client setup and tool behavior.
 
 ## HTTPS with portless

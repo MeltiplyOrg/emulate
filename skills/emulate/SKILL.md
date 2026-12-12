@@ -86,6 +86,27 @@ The port can also be set via `EMULATE_PORT` or `PORT` environment variables.
 
 For access from a container or another machine, use `npx emulate start --host 0.0.0.0`. Set `--base-url` to a URL reachable by those clients when using OAuth redirects or other advertised URLs.
 
+
+## GitHub Actions CI
+
+Use explicit service ports and wait for the `Ready.` line before running tests:
+
+```yaml
+- name: Run tests with social API emulators
+  run: |
+    npx emulate start --config emulate.config.yaml > emulate.log 2>&1 &
+    emulator_pid=$!
+    trap 'kill $emulator_pid 2>/dev/null || true' EXIT
+    for attempt in $(seq 1 30); do
+      grep -q "Ready\." emulate.log && break
+      sleep 1
+    done
+    grep -q "Ready\." emulate.log
+    npm test
+```
+
+Point provider base URLs at the printed localhost URLs. emulate does not intercept public provider hostnames inside another project's workflow. Unknown bearer tokens are permissive by default; use strict scopes and local OAuth when the test needs credential validation.
+
 To use the local stdio MCP server, run `npx emulate mcp` from the project root. The MCP client must launch it in the project directory so config and file paths resolve correctly. The server supports protocol `2026-07-28` and legacy versions: `stop` runs immediately, `list` calls run alongside a pending start, other commands queue in order, and `notifications/cancelled` ends a queued or running call without a response. Results remove terminal escapes and redact URL credentials and sensitive query values while preserving clean URLs. See the [MCP server guide](https://emulate.dev/docs/mcp) for tool details.
 
 The generated-secrets destination must not exist. emulate removes inherited ACLs, verifies effective owner-only access, and publishes complete JSON before opening listeners or configuring portless. Handled startup failures remove the invocation-owned artifact. A hard termination can leave a complete artifact that must be removed manually after confirming no invocation is using it. Only service-generated values appear in the artifact. Linux requires `setfacl` and `getfacl` from the `acl` package. The flag fails closed when access controls cannot be verified and is not supported on Windows.

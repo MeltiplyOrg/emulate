@@ -34,6 +34,8 @@ Networking:
   Use --host 0.0.0.0 for access from containers or other machines.
   createEmulator accepts hostname for the listening address.
   Use --base-url or baseUrl for advertised URLs reachable by those clients.
+  In GitHub Actions, start required services with explicit ports, wait for the Ready line,
+  and point provider base URLs at the printed localhost URLs. Public provider hostnames are not intercepted.
 
 Custom emulators:
   Build and share emulators for third-party HTTP APIs alongside the built-in services.
