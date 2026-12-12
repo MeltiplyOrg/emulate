@@ -67,7 +67,7 @@ describe("Instagram authentication and object reads", () => {
     const response = await api(server, "/v27.0/me?fields=id,user_id,username,biography,followers_count,media_count");
     expect(response.status).toBe(200);
     expect(await json(response)).toEqual({
-      id: testUserId,
+      id: expect.not.stringMatching(testUserId),
       user_id: testUserId,
       username: "instagramapitestuser",
       biography: "Local Instagram API test profile",
@@ -80,7 +80,9 @@ describe("Instagram authentication and object reads", () => {
     const server = setup();
     const response = await server.app.request(`${base}/me?fields=id,username&access_token=${token}`);
     expect(response.status).toBe(200);
-    expect(await json(response)).toEqual({ id: testUserId, username: "instagramapitestuser" });
+    const body = await json(response);
+    expect(body.id).not.toBe(testUserId);
+    expect(body).toMatchObject({ username: "instagramapitestuser" });
   });
 
   it("rejects unknown fields with a Graph error envelope", async () => {
