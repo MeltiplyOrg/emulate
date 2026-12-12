@@ -47,7 +47,8 @@ Client credentials return the documented app-token form, `{app-id}|{app-secret}`
 | Publishing | Page and user feed posts, links, unpublished scheduled posts, duplicate detection, photos, videos, app-created-post enforcement |
 | Objects | Post, photo, video, album, and comment reads, supported updates, deletion, field filtering, deterministic timestamps |
 | Engagement | Top-level and stream comment listing, replies, mention replies with `@[id]`, hiding, likes and unlikes, summary counts |
-| Insights | Deterministic Page metrics with day, week, and days_28 periods, and post metrics with lifetime values |
+| Insights | Deterministic Page, post, and linked Instagram account or media metrics |
+| Linked Instagram | Instagram business account discovery, media containers, publishing, and permalink reads for linked Pages |
 | Discovery | Page search through `/search?type=page&q=...` |
 | Webhooks | Page app installation through `subscribed_apps` and Page-shaped `feed` webhook payloads |
 | Graph behavior | Versioned and unversioned paths, cursor pagination, `since` and `until` filtering, read-after-write fields, standard error envelopes |
@@ -91,10 +92,17 @@ facebook:
     - id: "1353269864728879"
       name: Emulate Dev Page
       category: Software
+      instagram_business_account:
+        instagram_id: "17841405309211844"
+        username: instagramapitestuser
+        name: Instagram API Test User
+        profile_picture_url: https://example.com/instagram.jpg
       roles:
         - username: facebookapitestuser
           tasks: [ADVERTISE, ANALYZE, CREATE_CONTENT, MANAGE, MANAGE_LEADS, MESSAGING, MODERATE, VIEW_MONETIZATION_INSIGHTS]
 ```
+
+Pages can link one Instagram professional account through `instagram_business_account`; linked accounts appear in `/me/accounts`, support `/media` and `/media_publish`, and return deterministic account and media insights.
 
 Seed references use `username` as the stable key for a configured user because Facebook people do not have public usernames. The `key` field on a user controls that reference; when omitted, it is derived from the email address or name.
 

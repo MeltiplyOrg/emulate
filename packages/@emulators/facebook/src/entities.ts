@@ -34,6 +34,38 @@ export interface FacebookPageRole {
   tasks: FacebookPageTask[];
 }
 
+export interface FacebookInstagramBusinessAccount {
+  instagram_id: string;
+  username: string;
+  name: string;
+  profile_picture_url: string | null;
+}
+
+export interface FacebookInstagramMediaContainer extends Entity {
+  container_id: string;
+  ig_user_id: string;
+  page_id: string;
+  media_type: "IMAGE" | "VIDEO" | "CAROUSEL" | "REELS" | "STORIES";
+  media_url: string | null;
+  caption: string | null;
+  children: string[];
+  status: "EXPIRED" | "ERROR" | "FINISHED" | "IN_PROGRESS" | "PUBLISHED";
+  created_time: string;
+}
+
+export interface FacebookInstagramMedia extends Entity {
+  media_id: string;
+  ig_user_id: string;
+  page_id: string;
+  caption: string | null;
+  media_type: "IMAGE" | "VIDEO" | "CAROUSEL" | "REELS" | "STORIES";
+  media_url: string | null;
+  permalink: string;
+  timestamp: string;
+  like_count: number;
+  comments_count: number;
+}
+
 export interface FacebookPage extends Entity {
   page_id: string;
   name: string;
@@ -54,6 +86,7 @@ export interface FacebookPage extends Entity {
   followers_count: number;
   is_published: boolean;
   verification_status: string | null;
+  instagram_business_account: FacebookInstagramBusinessAccount | null;
   settings: Record<string, boolean>;
   roles: FacebookPageRole[];
 }
@@ -262,6 +295,7 @@ export interface FacebookSeedPage {
   followers_count?: number;
   is_published?: boolean;
   verification_status?: string;
+  instagram_business_account?: FacebookInstagramBusinessAccount;
   settings?: Record<string, boolean>;
   roles?: Array<{ username?: string; user_id?: string; tasks: FacebookPageTask[] }>;
 }

@@ -69,7 +69,8 @@ Unknown nonempty bearer tokens are accepted as the fallback user by default, so 
 - `POST /{post-or-comment-id}` with a message containing `@[id]` creates a mention reply and returns `{ "id": "comment_id" }`.
 - `POST` and `DELETE /{object-id}/likes` like and unlike supported objects.
 - `GET /{object-id}/likes?summary=true` returns actor listings and total counts.
-- `GET /{page-id}/insights` and `GET /{post-id}/insights` return deterministic metrics.
+- `GET /{page-id}/insights`, `GET /{post-id}/insights`, `GET /{ig-user-id}/insights`, and `GET /{instagram-media-id}/insights` return deterministic metrics.
+- `POST /{ig-user-id}/media` and `POST /{ig-user-id}/media_publish` create and publish media for a linked Instagram professional account.
 - `GET /search?type=page&q=<QUERY>` searches seeded Pages.
 - `GET`, `POST`, and `DELETE /{page-id}/subscribed_apps` manage local Page app installation for webhooks.
 
@@ -132,6 +133,11 @@ facebook:
     - id: "1353269864728879"
       name: Emulate Dev Page
       category: Software
+      instagram_business_account:
+        instagram_id: "17841405309211844"
+        username: instagramapitestuser
+        name: Instagram API Test User
+        profile_picture_url: https://example.com/instagram.jpg
       roles:
         - username: facebookapitestuser
           tasks: [ADVERTISE, ANALYZE, CREATE_CONTENT, MANAGE, MANAGE_LEADS, MESSAGING, MODERATE, VIEW_MONETIZATION_INSIGHTS]
@@ -139,6 +145,8 @@ facebook:
     - page: Emulate Dev Page
       message: Hello from the local Facebook emulator.
 ```
+
+Pages can link one Instagram professional account through `instagram_business_account`; linked accounts appear in `/me/accounts`, support `/media` and `/media_publish`, and return deterministic account and media insights.
 
 Seed references use `username` as the stable key for a configured user because Facebook people do not have public usernames. The `key` field controls that reference; when omitted, it is derived from the email address or name. Pages, posts, photos, videos, albums, comments, reviews, OAuth clients, and webhook subscriptions can use deterministic external IDs.
 

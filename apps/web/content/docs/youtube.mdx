@@ -23,6 +23,7 @@ When all services are started together, YouTube listens on `http://localhost:402
 | --- | --- |
 | `https://accounts.google.com/o/oauth2/v2/auth` | `$YOUTUBE_EMULATOR_URL/o/oauth2/v2/auth` |
 | `https://oauth2.googleapis.com/token` | `$YOUTUBE_EMULATOR_URL/oauth2/token` |
+| `https://oauth2.googleapis.com/tokeninfo` | `$YOUTUBE_EMULATOR_URL/tokeninfo` |
 | `https://oauth2.googleapis.com/revoke` | `$YOUTUBE_EMULATOR_URL/oauth2/revoke` |
 | `https://youtube.googleapis.com/youtube/v3/...` | `$YOUTUBE_EMULATOR_URL/youtube/v3/...` |
 | `https://youtube.googleapis.com/upload/youtube/v3/...` | `$YOUTUBE_EMULATOR_URL/upload/youtube/v3/...` |
@@ -31,7 +32,7 @@ When all services are started together, YouTube listens on `http://localhost:402
 
 The seeded OAuth client is `youtube-local-app.apps.googleusercontent.com` with secret `youtube-local-secret` and callback `http://localhost:3000/api/auth/callback/youtube`. The seeded API key is `youtube-local-api-key`.
 
-The authorization flow accepts the documented YouTube scopes and validates exact redirect URIs. It supports PKCE, state propagation, single-use codes, reusable refresh tokens, and revocation through `/oauth2/revoke`. Offline authorization-code responses contain `access_token`, `expires_in`, `refresh_token`, space-separated `scope`, and `token_type: Bearer`; refresh-grant responses omit `refresh_token`, matching Google OAuth behavior.
+The authorization flow accepts the documented YouTube scopes and validates exact redirect URIs. It supports PKCE, state propagation, single-use codes, reusable refresh tokens, revocation through `/oauth2/revoke`, legacy Socialite paths such as `/o/oauth2/auth` and `/oauth2/v4/token`, and googleapis userinfo and tokeninfo endpoints. Offline authorization-code responses contain `access_token`, `expires_in`, `refresh_token`, space-separated `scope`, and `token_type: Bearer`; refresh-grant responses omit `refresh_token`, matching Google OAuth behavior.
 
 Unknown nonempty bearer tokens are accepted as the seeded fallback user by default so stable development tokens work in tests. Set `youtube.strict_scopes: true` to reject tokens the emulator did not issue and to enforce expiry, revocation, and scope authorization. API keys work only for public reads; OAuth is required for `mine` filters and all writes.
 
@@ -41,7 +42,7 @@ Unknown nonempty bearer tokens are accepted as the seeded fallback user by defau
 | --- | --- |
 | Channels | `channels.list` and `channels.update`, including handle, username, ID, and authenticated channel selectors |
 | Videos | `videos.list`, `insert`, `update`, `delete`, `rate`, `getRating`, and `reportAbuse` |
-| Uploads | Resumable upload initiation, empty-PUT status probes returning 308 and `Range`, byte-range chunks, and completed 201 responses |
+| Uploads | Multipart/related uploads, resumable upload initiation, empty-PUT status probes returning 308 with `Range` omitted before bytes arrive, byte-range chunks, and completed 201 responses |
 | Playlists | `playlists` and `playlistItems` list, insert, update, and delete, including duplicate and ownership validation |
 | Search | `search.list` across channels, videos, and playlists with query, type, channel, ordering, and page-token filtering |
 | Comments | `commentThreads` and `comments` reads and writes, replies, moderation status, spam marking, ownership checks, and video counters |
@@ -75,6 +76,7 @@ services:
         title: Example Channel
         handle: examplechannel
         subscriber_count: 42
+        thumbnail_url: https://example.com/channel.jpg
     videos:
       - channel: Example Channel
         title: Example video
@@ -89,7 +91,7 @@ services:
       - key: local-api-key
 ```
 
-Supported seed keys include `users`, `channels`, `videos`, `playlists`, `playlist_items`, `comments`, `subscriptions`, `captions`, `channel_sections`, `oauth_clients`, `api_keys`, `webhooks`, and `strict_scopes`.
+Supported seed keys include `users`, `channels`, `videos`, `playlists`, `playlist_items`, `comments`, `subscriptions`, `captions`, `channel_sections`, `oauth_clients`, `api_keys`, `webhooks`, and `strict_scopes`. Channels also accept optional `thumbnail_url` and `banner_url` values.
 
 ## Webhooks
 

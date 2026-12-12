@@ -1,4 +1,5 @@
-import type { Context } from "@emulators/core";
+import { randomBytes } from "node:crypto";
+import { constantTimeSecretEqual, forwardedRequestOrigin, type Context } from "@emulators/core";
 import { hasTikTokScope, resolveTikTokAuth, type TikTokAuthContext } from "../auth.js";
 import type { TikTokPublish, TikTokUser, TikTokVideo } from "../entities.js";
 import {
@@ -203,6 +204,11 @@ function validatePostInfo(
   return null;
 }
 
+function uploadOrigin(c: Context, ctx: TikTokRouteContext): string {
+  const origin = forwardedRequestOrigin(c, ctx.baseUrl);
+  return origin.replace(/^([^:/]+:\/\/)open\.tiktokapis\.com(?::\d+)?/i, "$1open-upload.tiktokapis.com");
+}
+
 function publishStatusData(publish: TikTokPublish): Record<string, unknown> {
   return {
     status: publish.status,
@@ -394,6 +400,7 @@ async function initializePublish(
   const publishId = randomPublishId();
   const fs = getTikTokStore(ctx.store);
   const uploadPath = source.source === "FILE_UPLOAD" ? `/v2/upload/publish/${publishId}/` : null;
+  const uploadToken = source.source === "FILE_UPLOAD" ? randomBytes(18).toString("base64url") : null;
   const publish = fs.publishes.insert({
     publish_id: publishId,
     user_open_id: auth.user!.open_id,
@@ -411,6 +418,7 @@ async function initializePublish(
     chunk_size: chunkSize,
     total_chunk_count: totalChunks,
     upload_path: uploadPath,
+    upload_token: uploadToken,
     upload_expires_at: source.source === "FILE_UPLOAD" ? Date.now() + 24 * 60 * 60 * 1000 : null,
     video_id: null,
     created_unix: unixSeconds(),
@@ -419,7 +427,11 @@ async function initializePublish(
     c,
     {
       publish_id: publish.publish_id,
-      ...(uploadPath ? { upload_url: `${ctx.baseUrl.replace(/\/+$/, "")}${uploadPath}` } : {}),
+      ...(uploadPath
+        ? {
+            upload_url: `${uploadOrigin(c, ctx)}${uploadPath}?upload_id=${publish.publish_id}&upload_token=${uploadToken}`,
+          }
+        : {}),
     },
     200,
   );
@@ -430,7 +442,10 @@ async function uploadChunk(c: Context, ctx: TikTokRouteContext): Promise<Respons
   const publish = fs.publishes.findOneBy("publish_id", c.req.param("publish_id") ?? "");
   if (!publish) return tiktokError(c, 400, "invalid_publish_id", "Invalid publish_id");
   const auth = resolveTikTokAuth(c, ctx.store);
-  if (!auth || auth.user?.open_id !== publish.user_open_id)
+  const uploadToken = c.req.query("upload_token");
+  const hasUploadToken =
+    !!publish.upload_token && !!uploadToken && constantTimeSecretEqual(publish.upload_token, uploadToken);
+  if (!hasUploadToken && (!auth || auth.user?.open_id !== publish.user_open_id))
     return tiktokError(
       c,
       403,

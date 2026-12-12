@@ -19,7 +19,7 @@ export interface FacebookRouteContext {
   tokenMap?: TokenMap;
 }
 
-const VERSIONS = ["", "/v27.0", "/v26.0", "/v25.0", "/v24.0", "/v23.0", "/v22.0", "/v21.0"];
+const VERSIONS = ["", "/v27.0", "/v26.0", "/v25.0", "/v24.0", "/v23.0", "/v22.0", "/v21.0", "/v20.0"];
 
 function oauthError(c: Context, message: string, status = 400): Response {
   return metaError(c, status, message, { type: "OAuthException", code: status === 401 ? 190 : 100 });

@@ -18,7 +18,7 @@ The emulator supports Google-style OAuth authorization-code and refresh-token fl
 curl "http://localhost:4022/o/oauth2/v2/auth?client_id=youtube-local-app.apps.googleusercontent.com&redirect_uri=http%3A%2F%2Flocalhost%3A3000%2Fapi%2Fauth%2Fcallback%2Fyoutube&response_type=code&scope=https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fyoutube&access_type=offline"
 ```
 
-OAuth responses use Google token response fields. Data API errors use the Google error envelope with `error.code`, `error.message`, and `error.errors[]` entries containing `domain`, `reason`, and `message`.
+OAuth responses use Google token response fields. Legacy `/o/oauth2/auth`, `/oauth2/v4/token`, `/oauth2/v3/userinfo`, `/oauth2/v2/userinfo`, `/userinfo/v2/me`, and tokeninfo endpoints support common Google OAuth clients. Data API errors use the Google error envelope with `error.code`, `error.message`, and `error.errors[]` entries containing `domain`, `reason`, and `message`.
 
 ## API coverage
 
@@ -26,7 +26,7 @@ Implemented resource families include:
 
 - `channels.list` and `channels.update`
 - `videos.list`, `videos.insert`, `videos.update`, `videos.delete`, `videos.rate`, `videos.getRating`, and `videos.reportAbuse`
-- resumable uploads with initiation, byte-range probes, and completion
+- multipart/related inserts and resumable uploads with initiation, byte-range probes, and completion
 - `playlists` and `playlistItems` list, insert, update, and delete
 - `search.list`
 - `commentThreads` and `comments`, including replies, editing, moderation, spam marking, and deletion
@@ -41,6 +41,6 @@ Most methods require a valid `part` parameter and validate unsupported parts, ex
 
 ## Seed config
 
-Configure records through the `youtube` section in `.emulate.yaml`. Supported keys include `users`, `channels`, `videos`, `playlists`, `playlist_items`, `comments`, `subscriptions`, `captions`, `channel_sections`, `oauth_clients`, `api_keys`, and `webhooks`.
+Configure records through the `youtube` section in `.emulate.yaml`. Supported keys include `users`, `channels`, `videos`, `playlists`, `playlist_items`, `comments`, `subscriptions`, `captions`, `channel_sections`, `oauth_clients`, `api_keys`, and `webhooks`. Channels also accept optional `thumbnail_url` and `banner_url` values.
 
 Unknown bearer tokens are permissive by default so tests can use stable development tokens. Set `youtube.strict_scopes` to `true` to require emulator-issued tokens.

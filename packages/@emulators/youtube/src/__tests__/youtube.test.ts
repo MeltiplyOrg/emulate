@@ -252,6 +252,7 @@ it("supports the Google OAuth paths used by common OAuth clients", async () => {
     scope:
       "openid https://www.googleapis.com/auth/userinfo.profile https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/youtube",
     state: "state",
+    access_type: "offline",
   });
   const page = await server.app.request(`${base}/o/oauth2/auth?${query}`);
   expect(page.status).toBe(200);
@@ -265,6 +266,7 @@ it("supports the Google OAuth paths used by common OAuth clients", async () => {
       scope:
         "openid https://www.googleapis.com/auth/userinfo.profile https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/youtube",
       state: "state",
+      access_type: "offline",
       email: "youtubeapitestuser@example.com",
     }).toString(),
   });
@@ -298,6 +300,33 @@ it("supports the Google OAuth paths used by common OAuth clients", async () => {
   });
   expect(profile.status).toBe(200);
   expect(await json(profile)).toMatchObject({ email: "youtubeapitestuser@example.com", email_verified: true });
+
+  const profileV2 = await server.app.request(`${base}/oauth2/v2/userinfo`, {
+    headers: { Authorization: `Bearer ${body.access_token}` },
+  });
+  expect(profileV2.status).toBe(200);
+  expect(await json(profileV2)).toMatchObject({
+    id: expect.any(String),
+    email: "youtubeapitestuser@example.com",
+    verified_email: true,
+    name: "YouTube API Test User",
+  });
+
+  const tokenInfo = await server.app.request(`${base}/tokeninfo`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${body.access_token}` },
+  });
+  expect(tokenInfo.status).toBe(200);
+  expect(await json(tokenInfo)).toMatchObject({
+    aud: clientId,
+    azp: clientId,
+    scope: expect.stringContaining("https://www.googleapis.com/auth/youtube"),
+    access_type: "offline",
+    email: "youtubeapitestuser@example.com",
+  });
+  const bodyTokenInfo = await server.app.request(`${base}/tokeninfo`, form({ access_token: body.access_token }));
+  expect(bodyTokenInfo.status).toBe(200);
+  expect((await json(bodyTokenInfo)).aud).toBe(clientId);
 });
 
 it("does not disclose Google identity claims without identity scopes", async () => {
@@ -449,11 +478,11 @@ describe("YouTube channels and videos", () => {
       headers: { Authorization: `Bearer ${token}`, "Content-Range": "bytes */11" },
     });
     expect(probe.status).toBe(308);
-    expect(probe.headers.get("range")).toBe("bytes=0-0");
+    expect(probe.headers.get("range")).toBeNull();
 
     const complete = await server.app.request(uploadUrl!, {
       method: "PUT",
-      headers: { Authorization: `Bearer ${token}`, "Content-Type": "video/mp4", "Content-Range": "bytes 0-10/11" },
+      headers: { "Content-Type": "video/mp4", "Content-Range": "bytes 0-10/11" },
       body: Buffer.alloc(11),
     });
     expect(complete.status).toBe(201);
@@ -482,6 +511,35 @@ describe("YouTube channels and videos", () => {
     expect(listedVideo.id).toBe(video.id);
     expect(listedVideo.processingDetails.processingStatus).toBe("succeeded");
     expect(listedVideo.status.containsSyntheticMedia).toBeUndefined();
+  });
+
+  it("accepts googleapis multipart uploads and repeated part parameters", async () => {
+    const server = setup();
+    const boundary = "emulate-test-boundary";
+    const metadata = JSON.stringify({
+      snippet: { title: "Multipart upload", description: "Uploaded with multipart/related" },
+      status: { privacyStatus: "public", selfDeclaredMadeForKids: false },
+    });
+    const body = Buffer.concat([
+      Buffer.from(`--${boundary}\r\ncontent-type: application/json\r\n\r\n${metadata}\r\n`),
+      Buffer.from(`--${boundary}\r\ncontent-type: video/mp4\r\n\r\n`),
+      Buffer.alloc(11),
+      Buffer.from(`\r\n--${boundary}--`),
+    ]);
+    const inserted = await api(
+      server,
+      `/upload/youtube/v3/videos?uploadType=multipart&part=id&part=snippet&part=status`,
+      {
+        method: "POST",
+        headers: { "Content-Type": `multipart/related; boundary=${boundary}` },
+        body,
+      },
+    );
+    expect(inserted.status).toBe(200);
+    const video = await json(inserted);
+    expect(video.id).toBeTruthy();
+    expect(video.snippet.title).toBe("Multipart upload");
+    expect(video.status.privacyStatus).toBe("public");
   });
 
   it("marks direct video inserts as processed", async () => {

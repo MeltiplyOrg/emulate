@@ -220,6 +220,8 @@ export interface YouTubeSeedConfig {
     country?: string;
     subscriber_count?: number;
     view_count?: number;
+    thumbnail_url?: string;
+    banner_url?: string;
   }>;
   videos?: Array<{
     id?: string;

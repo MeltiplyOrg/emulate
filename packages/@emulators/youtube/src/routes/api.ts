@@ -1,4 +1,4 @@
-import type { Context } from "@emulators/core";
+import { forwardedRequestOrigin, type Context } from "@emulators/core";
 import { hasYouTubeScope, resolveYouTubeAuth, validApiKey, YOUTUBE_SCOPES, type YouTubeAuthContext } from "../auth.js";
 import type { YouTubeComment, YouTubeVideo } from "../entities.js";
 import {
@@ -515,23 +515,40 @@ function createVideo(ctx: YouTubeRouteContext, channelId: string, metadata: Reco
   return video;
 }
 
-function firstForwarded(value: string | undefined): string | undefined {
-  return value?.split(",")[0]?.trim() || undefined;
+async function readMultipartJson(c: Context): Promise<Record<string, unknown>> {
+  const contentType = c.req.header("Content-Type") ?? "";
+  const match = /boundary=(?:"([^"]+)"|([^;]+))/i.exec(contentType);
+  const boundary = (match?.[1] ?? match?.[2])?.trim();
+  if (!boundary) return {};
+  const body = Buffer.from(await c.req.arrayBuffer());
+  const marker = Buffer.from(`--${boundary}`);
+  const partStart = body.indexOf(marker);
+  if (partStart < 0) return {};
+  const headerStart = partStart + marker.length + 2;
+  const headerEnd = body.indexOf("\r\n\r\n", headerStart);
+  if (headerEnd < 0) return {};
+  const headers = body.subarray(headerStart, headerEnd).toString("utf8").toLowerCase();
+  if (!headers.includes("application/json")) return {};
+  const nextBoundary = body.indexOf(Buffer.from(`\r\n--${boundary}`), headerEnd + 4);
+  if (nextBoundary < 0) return {};
+  try {
+    const parsed = JSON.parse(body.subarray(headerEnd + 4, nextBoundary).toString("utf8"));
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+  } catch {
+    return {};
+  }
 }
 
-function requestOrigin(c: Context, ctx: YouTubeRouteContext): string {
-  const base = new URL(ctx.baseUrl);
-  const mountPath = base.pathname.replace(/\/+$/, "");
-  const host = firstForwarded(c.req.header("X-Forwarded-Host")) ?? firstForwarded(c.req.header("Host"));
-  if (!host) return `${base.origin}${mountPath}`;
-  const proto = firstForwarded(c.req.header("X-Forwarded-Proto")) ?? new URL(c.req.url).protocol.replace(/:$/, "");
-  return `${proto}://${host}${mountPath}`;
+async function readVideoMetadata(c: Context): Promise<Record<string, unknown>> {
+  if ((c.req.header("Content-Type") ?? "").toLowerCase().includes("multipart/related")) return readMultipartJson(c);
+  return readJson(c);
 }
 
 async function videosInsert(c: Context, ctx: YouTubeRouteContext): Promise<Response> {
   const auth = writeAccessAny(c, ctx, [YOUTUBE_SCOPES.youtube, YOUTUBE_SCOPES.upload, YOUTUBE_SCOPES.forceSsl]);
   if (auth instanceof Response) return auth;
   const badPart = invalidPart(c, "videos", [
+    "id",
     "snippet",
     "status",
     "contentDetails",
@@ -541,8 +558,7 @@ async function videosInsert(c: Context, ctx: YouTubeRouteContext): Promise<Respo
   ]);
   if (badPart) return badPart;
   const uploadType = c.req.query("uploadType");
-  const isUploadPath = new URL(c.req.url).pathname.startsWith("/upload/youtube/v3/");
-  if (uploadType === "resumable" || isUploadPath) {
+  if (uploadType === "resumable") {
     const metadata = await readJson(c);
     const mismatch = checkWriteParts(c, metadata);
     if (mismatch) return mismatch;
@@ -561,12 +577,12 @@ async function videosInsert(c: Context, ctx: YouTubeRouteContext): Promise<Respo
     return new Response(null, {
       status: 200,
       headers: {
-        Location: `${requestOrigin(c, ctx)}/upload/youtube/v3/videos/${session.session_id}`,
+        Location: `${forwardedRequestOrigin(c, ctx.baseUrl)}/upload/youtube/v3/videos/${session.session_id}`,
         "X-Upload-Upload-Type": "resumable",
       },
     });
   }
-  const metadata = await readJson(c);
+  const metadata = await readVideoMetadata(c);
   const mismatch = checkWriteParts(c, metadata);
   if (mismatch) return mismatch;
   const video = createVideo(ctx, auth.channelId!, metadata);
@@ -574,23 +590,25 @@ async function videosInsert(c: Context, ctx: YouTubeRouteContext): Promise<Respo
 }
 
 async function uploadSessionPut(c: Context, ctx: YouTubeRouteContext): Promise<Response> {
-  const auth = writeAccessAny(c, ctx, [YOUTUBE_SCOPES.youtube, YOUTUBE_SCOPES.upload, YOUTUBE_SCOPES.forceSsl]);
-  if (auth instanceof Response) return auth;
   const ys = getYouTubeStore(ctx.store);
   const session = ys.uploadSessions.findOneBy("session_id", c.req.param("session_id") ?? "");
   if (!session || session.expires_at < Date.now())
     return googleError(c, 404, "The upload session cannot be found.", "uploadNotFound", { domain: "youtube.video" });
-  if (session.channel_id !== auth.channelId)
-    return googleError(c, 403, "The request does not have permission for this upload session.", "forbidden", {
-      domain: "youtube.video",
-    });
+  if (c.req.header("Authorization")) {
+    const auth = writeAccessAny(c, ctx, [YOUTUBE_SCOPES.youtube, YOUTUBE_SCOPES.upload, YOUTUBE_SCOPES.forceSsl]);
+    if (auth instanceof Response) return auth;
+    if (session.channel_id !== auth.channelId)
+      return googleError(c, 403, "The request does not have permission for this upload session.", "forbidden", {
+        domain: "youtube.video",
+      });
+  }
   const range = c.req.header("Content-Range") ?? "";
   const totalMatch = /^bytes \*\/(\d+)$/.exec(range);
   if (totalMatch) {
     if (!session.completed)
       return new Response(null, {
         status: 308,
-        headers: { Range: `bytes=0-${Math.max(0, session.upload_bytes - 1)}` },
+        headers: session.upload_bytes ? { Range: `bytes=0-${session.upload_bytes - 1}` } : {},
       });
     const video = ys.videos.findOneBy("video_id", session.video_id ?? "");
     return video

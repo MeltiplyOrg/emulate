@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import type { Context, Store, TokenMap } from "@emulators/core";
+import { readFormBodyToken, type Context, type Store, type TokenMap } from "@emulators/core";
 import type { InstagramTokenRecord, InstagramUser } from "./entities.js";
 import { DEFAULT_INSTAGRAM_SCOPES, invalidTokenError, missingTokenError, permissionError } from "./helpers.js";
 import { getAccessTokens, getInstagramStore } from "./store.js";
@@ -19,17 +19,7 @@ export async function instagramRequestToken(c: Context): Promise<string | undefi
   }
   const queryToken = c.req.query("access_token")?.trim();
   if (queryToken) return queryToken;
-  if (!["POST", "PUT", "PATCH", "DELETE"].includes(c.req.method)) return undefined;
-  const contentType = c.req.header("Content-Type") ?? "";
-  if (!contentType.includes("application/x-www-form-urlencoded") && !contentType.includes("multipart/form-data")) {
-    return undefined;
-  }
-  try {
-    const text = await c.req.raw.clone().text();
-    return new URLSearchParams(text).get("access_token")?.trim() || undefined;
-  } catch {
-    return undefined;
-  }
+  return readFormBodyToken(c);
 }
 
 export function issueUserToken(

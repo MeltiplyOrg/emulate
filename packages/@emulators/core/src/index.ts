@@ -19,6 +19,7 @@ export {
   HonoRequest,
   cors,
   serve,
+  forwardedRequestOrigin,
   assertPortFree,
   type ContentfulStatusCode,
   type CorsOptions,
@@ -62,6 +63,7 @@ export {
 export {
   authMiddleware,
   type RequestTokenReader,
+  readFormBodyToken,
   requireAuth,
   requireAppAuth,
   serializeTokenMap,

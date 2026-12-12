@@ -336,6 +336,9 @@ export function serializeFacebookPage(page: FacebookPage, fields?: string[]): Re
       followers_count: page.followers_count,
       is_published: page.is_published,
       verification_status: page.verification_status,
+      instagram_business_account: page.instagram_business_account
+        ? { id: page.instagram_business_account.instagram_id }
+        : undefined,
     },
     fields,
     ["id", "name"],
@@ -617,6 +620,7 @@ export function requireKnownFields(
 
 export const DEFAULT_FACEBOOK_SCOPES = [
   "public_profile",
+  "business_management",
   "email",
   "user_posts",
   "user_photos",
@@ -631,6 +635,11 @@ export const DEFAULT_FACEBOOK_SCOPES = [
   "pages_messaging",
   "read_insights",
   "publish_video",
+  "instagram_basic",
+  "instagram_content_publish",
+  "instagram_manage_comments",
+  "instagram_manage_insights",
+  "instagram_manage_messages",
 ];
 
 export const ALL_PAGE_TASKS = [

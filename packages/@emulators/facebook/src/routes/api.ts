@@ -10,6 +10,8 @@ import type {
   FacebookActorType,
   FacebookAlbum,
   FacebookComment,
+  FacebookInstagramMedia,
+  FacebookInstagramMediaContainer,
   FacebookPage,
   FacebookPageTask,
   FacebookPhoto,
@@ -56,7 +58,7 @@ export interface FacebookApiContext {
   tokenMap?: TokenMap;
 }
 
-const VERSION_PREFIXES = ["", "/v27.0", "/v26.0", "/v25.0", "/v24.0", "/v23.0", "/v22.0", "/v21.0"];
+const VERSION_PREFIXES = ["", "/v27.0", "/v26.0", "/v25.0", "/v24.0", "/v23.0", "/v22.0", "/v21.0", "/v20.0"];
 
 function route(
   ctx: FacebookApiContext,
@@ -86,6 +88,7 @@ const USER_FIELDS = new Set([
 
 const PAGE_FIELDS = new Set([
   "id",
+  "access_token",
   "name",
   "username",
   "category",
@@ -104,6 +107,7 @@ const PAGE_FIELDS = new Set([
   "followers_count",
   "is_published",
   "verification_status",
+  "instagram_business_account",
 ]);
 
 const POST_FIELDS = new Set([
@@ -219,6 +223,9 @@ type ResolvedObject =
   | { kind: "photo"; photo: FacebookPhoto }
   | { kind: "video"; video: FacebookVideo }
   | { kind: "album"; album: FacebookAlbum }
+  | { kind: "instagram_business"; account: NonNullable<FacebookPage["instagram_business_account"]> }
+  | { kind: "instagram_container"; container: FacebookInstagramMediaContainer }
+  | { kind: "instagram_media"; media: FacebookInstagramMedia }
   | { kind: "comment"; comment: FacebookComment };
 
 function resolveObject(
@@ -244,6 +251,15 @@ function resolveObject(
   if (album) return { kind: "album", album };
   const page = fs.pages.findOneBy("page_id", objectId);
   if (page) return { kind: "page", page };
+  const instagramAccount = fs.pages
+    .all()
+    .map((candidate) => candidate.instagram_business_account)
+    .find((account) => account?.instagram_id === objectId);
+  if (instagramAccount) return { kind: "instagram_business", account: instagramAccount };
+  const instagramContainer = fs.instagramContainers.findOneBy("container_id", objectId);
+  if (instagramContainer) return { kind: "instagram_container", container: instagramContainer };
+  const instagramMedia = fs.instagramMedia.findOneBy("media_id", objectId);
+  if (instagramMedia) return { kind: "instagram_media", media: instagramMedia };
   const user = fs.users.findOneBy("facebook_id", objectId);
   if (user) return { kind: "user", user };
   const normalized = objectId.toLowerCase().replace(/[^a-z0-9]+/g, "");
@@ -371,7 +387,17 @@ function pageTokenFor(
       record.client_id === auth.clientId &&
       record.expires_at > Date.now(),
   );
-  if (existing) return existing[0];
+  if (existing) {
+    const [token, record] = existing;
+    const missingScopes = auth.scopes.filter((scope) => !record.scopes.includes(scope));
+    if (missingScopes.length) {
+      record.scopes = [...record.scopes, ...missingScopes];
+      getAccessTokens(ctx.store).set(token, record);
+      const mapped = ctx.tokenMap?.get(token);
+      if (mapped) ctx.tokenMap?.set(token, { ...mapped, scopes: record.scopes });
+    }
+    return token;
+  }
   const longLived = auth.record?.long_lived === true;
   return issuePageToken(ctx.store, ctx.tokenMap, user, page, auth.clientId, auth.scopes, { longLived });
 }
@@ -1091,10 +1117,13 @@ function pageInsights(c: Context<AppEnv>, page: FacebookPage, metricInput: strin
     "page_impressions",
     "page_impressions_unique",
     "page_impressions_paid",
+    "page_posts_impressions_unique",
     "page_engaged_users",
     "page_post_engagements",
     "page_fans",
     "page_follows",
+    "page_daily_follows",
+    "page_video_views",
     "page_views_total",
   ]);
   const metrics = splitCommaList(metricInput ?? "page_impressions_unique");
@@ -1157,6 +1186,14 @@ function postInsights(c: Context<AppEnv>, post: FacebookPost, metricInput: strin
   });
 }
 
+function picturePngResponse(): Response {
+  const png = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+    "base64",
+  );
+  return new Response(png, { headers: { "Content-Type": "image/png", "Content-Length": String(png.byteLength) } });
+}
+
 function handlePictureEdge(c: Context<AppEnv>, resolved: ResolvedObject): Response {
   let url: string | undefined;
   if (resolved.kind === "user") url = resolved.user.picture_url;
@@ -1191,12 +1228,27 @@ function serializeAccounts(
         username: page.username,
         picture: { data: { height: 50, is_silhouette: false, url: page.picture_url, width: 50 } },
         id: page.page_id,
+        ...(page.instagram_business_account
+          ? { instagram_business_account: { id: page.instagram_business_account.instagram_id } }
+          : {}),
         tasks,
       },
     ];
   });
   const fields = fieldList(c);
-  const allowed = new Set(["id", "access_token", "category", "category_list", "name", "username", "picture", "tasks"]);
+  const allowed = new Set([
+    "id",
+    "access_token",
+    "category",
+    "category_list",
+    "name",
+    "username",
+    "picture",
+    "instagram_business_account",
+    "tasks",
+    "fan_count",
+    "followers_count",
+  ]);
   const invalid = requireKnownFields(c, fields, allowed);
   if (invalid) return invalid;
   const page = paginatedOrError(c, rows, 25, 100);
@@ -1211,6 +1263,13 @@ function serializeAccounts(
     }),
     paging: page.paging,
   });
+}
+
+function selectObjectFields(full: Record<string, unknown>, fields: string[] | undefined): Record<string, unknown> {
+  if (!fields) return full;
+  const selected: Record<string, unknown> = { id: full.id };
+  for (const field of fields) if (field in full) selected[field] = full[field];
+  return selected;
 }
 
 async function objectGet(c: Context<AppEnv>, ctx: FacebookApiContext): Promise<Response> {
@@ -1231,7 +1290,11 @@ async function objectGet(c: Context<AppEnv>, ctx: FacebookApiContext): Promise<R
   if (resolved.kind === "page") {
     const invalid = requireKnownFields(c, fields, PAGE_FIELDS);
     if (invalid) return invalid;
-    return c.json(serializeFacebookPage(resolved.page, fields));
+    const body = serializeFacebookPage(resolved.page, fields);
+    if (fields?.includes("access_token") && auth.user && userTasks(resolved.page, auth.user).length) {
+      body.access_token = pageTokenFor(ctx, auth.user, resolved.page, auth);
+    }
+    return c.json(body);
   }
   if (resolved.kind === "post") {
     const invalid = requireKnownFields(c, fields, POST_FIELDS);
@@ -1252,6 +1315,68 @@ async function objectGet(c: Context<AppEnv>, ctx: FacebookApiContext): Promise<R
     const invalid = requireKnownFields(c, fields, ALBUM_FIELDS);
     if (invalid) return invalid;
     return c.json(serializeFacebookAlbum(resolved.album, fields));
+  }
+  if (resolved.kind === "instagram_business") {
+    const allowed = new Set(["id", "username", "name", "profile_picture_url"]);
+    const invalid = requireKnownFields(c, fields, allowed);
+    if (invalid) return invalid;
+    const full: Record<string, unknown> = {
+      id: resolved.account.instagram_id,
+      username: resolved.account.username,
+      name: resolved.account.name,
+      profile_picture_url: resolved.account.profile_picture_url,
+    };
+    return c.json(selectObjectFields(full, fields));
+  }
+  if (resolved.kind === "instagram_container") {
+    const allowed = new Set(["id", "status", "status_code", "copyright_check_status"]);
+    const invalid = requireKnownFields(c, fields, allowed);
+    if (invalid) return invalid;
+    const status = resolved.container.status === "PUBLISHED" ? "FINISHED" : resolved.container.status;
+    const full: Record<string, unknown> = {
+      id: resolved.container.container_id,
+      status_code: status,
+      status: status === "ERROR" ? "ERROR" : undefined,
+      copyright_check_status: {
+        matches_found: false,
+        status: status === "FINISHED" ? "completed" : "in_progress",
+      },
+    };
+    if (!fields) return c.json(selectObjectFields(full, ["id", "status_code"]));
+    const selected = selectObjectFields(full, fields);
+    for (const [key, value] of Object.entries(selected)) if (value === undefined) delete selected[key];
+    return c.json(selected);
+  }
+  if (resolved.kind === "instagram_media") {
+    const allowed = new Set([
+      "id",
+      "caption",
+      "media_type",
+      "media_url",
+      "permalink",
+      "timestamp",
+      "like_count",
+      "comments_count",
+      "username",
+    ]);
+    const invalid = requireKnownFields(c, fields, allowed);
+    if (invalid) return invalid;
+    const account = getFacebookStore(ctx.store)
+      .pages.all()
+      .map((page) => page.instagram_business_account)
+      .find((candidate) => candidate?.instagram_id === resolved.media.ig_user_id);
+    const full: Record<string, unknown> = {
+      id: resolved.media.media_id,
+      caption: resolved.media.caption,
+      media_type: resolved.media.media_type,
+      media_url: resolved.media.media_url,
+      permalink: resolved.media.permalink,
+      timestamp: resolved.media.timestamp,
+      like_count: resolved.media.like_count,
+      comments_count: resolved.media.comments_count,
+      username: account?.username,
+    };
+    return c.json(selectObjectFields(full, fields));
   }
   const invalid = requireKnownFields(c, fields, COMMENT_FIELDS);
   if (invalid) return invalid;
@@ -1514,6 +1639,11 @@ async function edgeGet(c: Context<AppEnv>, ctx: FacebookApiContext): Promise<Res
 
   if (resolved.kind === "user") {
     const user = resolved.user;
+    if (edge === "businesses") {
+      const scoped = authenticate(c, ctx, "business_management");
+      if (scoped instanceof Response) return scoped;
+      return c.json({ data: [] });
+    }
     if (edge === "accounts") {
       const scoped = authenticate(c, ctx, "pages_show_list");
       if (scoped instanceof Response) return scoped;
@@ -1718,11 +1848,212 @@ async function edgeGet(c: Context<AppEnv>, ctx: FacebookApiContext): Promise<Res
     return postInsights(c, post, c.req.query("metric"));
   }
 
+  if (resolved.kind === "instagram_business" && edge === "insights") {
+    const access = requireInstagramInsightAccess(c, ctx, resolved.account);
+    if (access instanceof Response) return access;
+    return instagramAccountInsights(c, ctx, resolved.account);
+  }
+  if (resolved.kind === "instagram_media" && edge === "insights") {
+    const account = fs.pages
+      .all()
+      .map((page) => page.instagram_business_account)
+      .find((candidate) => candidate?.instagram_id === resolved.media.ig_user_id);
+    if (!account) return notFoundError(c);
+    const access = requireInstagramInsightAccess(c, ctx, account);
+    if (access instanceof Response) return access;
+    return instagramMediaInsights(c, resolved.media);
+  }
+
   if (edge === "sharedposts") {
     return c.json({ data: [] });
   }
 
   return invalidParameterError(c, `Unknown edge: ${edge}`);
+}
+
+function instagramPageFor(
+  ctx: FacebookApiContext,
+  account: NonNullable<FacebookPage["instagram_business_account"]>,
+): FacebookPage | undefined {
+  return getFacebookStore(ctx.store)
+    .pages.all()
+    .find((page) => page.instagram_business_account?.instagram_id === account.instagram_id);
+}
+
+function instagramInsightValue(metric: string, media: FacebookInstagramMedia[]): number {
+  const likes = media.reduce((sum, item) => sum + item.like_count, 0);
+  const comments = media.reduce((sum, item) => sum + item.comments_count, 0);
+  const interactions = likes + comments;
+  const values: Record<string, number> = {
+    follower_count: 0,
+    reach: interactions,
+    likes,
+    views: interactions,
+    comments,
+    shares: 0,
+    saves: 0,
+    replies: comments,
+    saved: 0,
+  };
+  return values[metric] ?? 0;
+}
+
+function instagramAccountInsights(
+  c: Context<AppEnv>,
+  ctx: FacebookApiContext,
+  account: NonNullable<FacebookPage["instagram_business_account"]>,
+): Response {
+  const metrics = splitCommaList(c.req.query("metric"));
+  if (!metrics.length) return invalidParameterError(c, "The metric parameter is required.");
+  const valid = new Set(["follower_count", "reach", "likes", "views", "comments", "shares", "saves", "replies"]);
+  const invalid = metrics.find((metric) => !valid.has(metric));
+  if (invalid) return invalidParameterError(c, `Invalid metric: ${invalid}`);
+  const media = getFacebookStore(ctx.store).instagramMedia.findBy("ig_user_id", account.instagram_id);
+  const period = splitCommaList(c.req.query("period"))[0] ?? "day";
+  const end = facebookTimestamp();
+  const totalValue = c.req.query("metric_type") === "total_value";
+  return c.json({
+    data: metrics.map((metric) => {
+      const value =
+        metric === "follower_count"
+          ? (instagramPageFor(ctx, account)?.followers_count ?? 0)
+          : instagramInsightValue(metric, media);
+      return {
+        name: metric,
+        period,
+        ...(totalValue ? { total_value: { value } } : { values: [{ value, end_time: end }] }),
+        title: metric.replaceAll("_", " "),
+        description: `Local deterministic ${metric} metric`,
+        id: `${account.instagram_id}/insights/${metric}/${period}`,
+      };
+    }),
+  });
+}
+
+function instagramMediaInsights(c: Context<AppEnv>, media: FacebookInstagramMedia): Response {
+  const metrics = splitCommaList(c.req.query("metric"));
+  if (!metrics.length) return invalidParameterError(c, "The metric parameter is required.");
+  const valid = new Set(["views", "reach", "saved", "likes", "comments", "shares", "saves"]);
+  const invalid = metrics.find((metric) => !valid.has(metric));
+  if (invalid) return invalidParameterError(c, `Invalid metric: ${invalid}`);
+  const interactions = media.like_count + media.comments_count;
+  const values: Record<string, number> = {
+    views: interactions,
+    reach: interactions,
+    saved: 0,
+    saves: 0,
+    likes: media.like_count,
+    comments: media.comments_count,
+    shares: 0,
+  };
+  return c.json({
+    data: metrics.map((metric) => ({
+      name: metric,
+      period: "lifetime",
+      values: [{ value: values[metric] ?? 0 }],
+      title: metric.replaceAll("_", " "),
+      description: `Local deterministic ${metric} metric`,
+      id: `${media.media_id}/insights/${metric}/lifetime`,
+    })),
+  });
+}
+
+function requireInstagramInsightAccess(
+  c: Context<AppEnv>,
+  ctx: FacebookApiContext,
+  account: NonNullable<FacebookPage["instagram_business_account"]>,
+): Response | null {
+  const auth = requireFacebookAuth(c, ctx.store, "instagram_manage_insights");
+  if (auth instanceof Response) return auth;
+  const page = instagramPageFor(ctx, account);
+  if (!page) return notFoundError(c);
+  const taskError = requirePageTask(c, page, auth.auth.user, ["ANALYZE", "MANAGE"]);
+  if (taskError) return taskError;
+  return null;
+}
+
+function createInstagramMediaContainer(
+  c: Context<AppEnv>,
+  ctx: FacebookApiContext,
+  account: NonNullable<FacebookPage["instagram_business_account"]>,
+  params: Record<string, unknown>,
+): Response {
+  const authResult = requireFacebookAuth(c, ctx.store, "instagram_content_publish");
+  if (authResult instanceof Response) return authResult;
+  const page = instagramPageFor(ctx, account);
+  if (!page) return notFoundError(c);
+  const taskError = requirePageTask(c, page, authResult.auth.user, ["CREATE_CONTENT", "MANAGE"]);
+  if (taskError) return taskError;
+
+  const requestedType = typeof params.media_type === "string" ? params.media_type.toUpperCase() : undefined;
+  const imageUrl = typeof params.image_url === "string" ? params.image_url : undefined;
+  const videoUrl = typeof params.video_url === "string" ? params.video_url : undefined;
+  const children = splitCommaList(String(params.children ?? ""));
+  let mediaType: "IMAGE" | "VIDEO" | "CAROUSEL" | "REELS" | "STORIES";
+  if (requestedType === "CAROUSEL" || children.length) mediaType = "CAROUSEL";
+  else if (requestedType === "REELS" || requestedType === "STORIES") mediaType = requestedType;
+  else if (videoUrl || requestedType === "VIDEO") mediaType = "VIDEO";
+  else mediaType = "IMAGE";
+  const mediaUrl = mediaType === "IMAGE" ? imageUrl : videoUrl;
+  if (mediaType === "CAROUSEL") {
+    if (!children.length) return invalidParameterError(c, "children is required for carousel media.");
+  } else if (!mediaUrl) {
+    return invalidParameterError(c, mediaType === "IMAGE" ? "image_url is required." : "video_url is required.");
+  }
+  if (mediaUrl && !isHttpUrl(mediaUrl)) return invalidParameterError(c, "Media URL must be a valid HTTP or HTTPS URL.");
+  const caption = typeof params.caption === "string" ? params.caption : null;
+  const now = facebookTimestamp();
+  const container = getFacebookStore(ctx.store).instagramContainers.insert({
+    container_id: nextFacebookId(ctx.store, "instagram_container"),
+    ig_user_id: account.instagram_id,
+    page_id: page.page_id,
+    media_type: mediaType,
+    media_url: mediaUrl ?? null,
+    caption,
+    children,
+    status: "FINISHED",
+    created_time: now,
+  });
+  return c.json({ id: container.container_id });
+}
+
+function publishInstagramMedia(
+  c: Context<AppEnv>,
+  ctx: FacebookApiContext,
+  account: NonNullable<FacebookPage["instagram_business_account"]>,
+  params: Record<string, unknown>,
+): Response {
+  const authResult = requireFacebookAuth(c, ctx.store, "instagram_content_publish");
+  if (authResult instanceof Response) return authResult;
+  const page = instagramPageFor(ctx, account);
+  if (!page) return notFoundError(c);
+  const taskError = requirePageTask(c, page, authResult.auth.user, ["CREATE_CONTENT", "MANAGE"]);
+  if (taskError) return taskError;
+  const creationId = typeof params.creation_id === "string" ? params.creation_id : "";
+  const fs = getFacebookStore(ctx.store);
+  const container = fs.instagramContainers.findOneBy("container_id", creationId);
+  if (!container || container.ig_user_id !== account.instagram_id)
+    return invalidParameterError(
+      c,
+      "creation_id does not reference a finished media container for this Instagram account.",
+    );
+  if (container.status !== "FINISHED") return invalidParameterError(c, "The media container is not ready to publish.");
+  const mediaId = nextFacebookId(ctx.store, "instagram_media");
+  const now = facebookTimestamp();
+  const media = fs.instagramMedia.insert({
+    media_id: mediaId,
+    ig_user_id: account.instagram_id,
+    page_id: page.page_id,
+    caption: container.caption,
+    media_type: container.media_type,
+    media_url: container.media_url,
+    permalink: `https://www.instagram.com/p/${mediaId}/`,
+    timestamp: now,
+    like_count: 0,
+    comments_count: 0,
+  });
+  fs.instagramContainers.update(container.id, { status: "PUBLISHED" });
+  return c.json({ id: media.media_id });
 }
 
 async function edgePost(c: Context<AppEnv>, ctx: FacebookApiContext): Promise<Response> {
@@ -1736,6 +2067,10 @@ async function edgePost(c: Context<AppEnv>, ctx: FacebookApiContext): Promise<Re
 
   if (edge === "comments") return createComment(c, ctx, resolved, params);
   if (edge === "likes") return createLike(c, ctx, resolved);
+  if (resolved.kind === "instagram_business" && edge === "media")
+    return createInstagramMediaContainer(c, ctx, resolved.account, params);
+  if (resolved.kind === "instagram_business" && edge === "media_publish")
+    return publishInstagramMedia(c, ctx, resolved.account, params);
 
   if ((resolved.kind === "page" || resolved.kind === "user") && edge === "feed") {
     return resolved.kind === "page"
@@ -1882,6 +2217,7 @@ async function search(c: Context<AppEnv>, ctx: FacebookApiContext): Promise<Resp
 }
 
 export function apiRoutes(ctx: FacebookApiContext): void {
+  route(ctx, "GET", "/cdn/picture/:id", () => picturePngResponse());
   route(ctx, "GET", "/search", (c) => search(c, ctx));
   route(ctx, "GET", "/:objectId/insights/:metric", (c) => metricGet(c, ctx));
   route(ctx, "GET", "/:objectId", (c) => objectGet(c, ctx));

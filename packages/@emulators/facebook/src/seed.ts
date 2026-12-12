@@ -82,7 +82,7 @@ function insertUser(store: Store, input: FacebookSeedUser): FacebookUser {
     timezone: input.timezone ?? 0,
     gender: input.gender ?? null,
     link: `https://www.facebook.com/profile.php?id=${facebookId}`,
-    picture_url: input.picture_url ?? `https://graph.facebook.com/${facebookId}/picture?type=normal`,
+    picture_url: input.picture_url ?? `https://graph.facebook.com/cdn/picture/${facebookId}.png`,
     verified: input.verified ?? false,
   });
 }
@@ -116,11 +116,12 @@ function insertPage(store: Store, input: FacebookSeedPage): FacebookPage {
     parking: input.parking ?? null,
     hours: input.hours ?? null,
     link: `https://www.facebook.com/${pageSlug(input.name)}-${pageId}`,
-    picture_url: input.picture_url ?? `https://graph.facebook.com/${pageId}/picture?type=normal`,
+    picture_url: input.picture_url ?? `https://graph.facebook.com/cdn/picture/${pageId}.png`,
     fan_count: input.fan_count ?? 0,
     followers_count: input.followers_count ?? input.fan_count ?? 0,
     is_published: input.is_published ?? true,
     verification_status: input.verification_status ?? null,
+    instagram_business_account: input.instagram_business_account ?? null,
     settings: { ...DEFAULT_PAGE_SETTINGS, ...(input.settings ?? {}) },
     roles: (input.roles ?? [{ tasks: [...ALL_PAGE_TASKS] }]).flatMap((role) => {
       const user = findFacebookUser(store, role.user_id ?? role.username) ?? fs.users.all()[0];

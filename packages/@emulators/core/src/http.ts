@@ -160,6 +160,20 @@ export class HonoRequest<P extends string = string> {
 
 const RENDERS_AS_PAGE = /html|xml|xsl|rdf|svg/i;
 
+function firstForwardedHeader(value: string | undefined): string | undefined {
+  return value?.split(",")[0]?.trim() || undefined;
+}
+
+export function forwardedRequestOrigin(c: Context, baseUrl: string): string {
+  const base = new URL(baseUrl);
+  const mountPath = base.pathname.replace(/\/+$/, "");
+  const host = firstForwardedHeader(c.req.header("X-Forwarded-Host")) ?? firstForwardedHeader(c.req.header("Host"));
+  if (!host) return `${base.origin}${mountPath}`;
+  const proto =
+    firstForwardedHeader(c.req.header("X-Forwarded-Proto")) ?? new URL(c.req.url).protocol.replace(/:$/, "");
+  return `${proto}://${host}${mountPath}`;
+}
+
 export class Context<E = unknown, P extends string = string> {
   readonly req: HonoRequest<P>;
   private readonly vars = new Map<string, unknown>();

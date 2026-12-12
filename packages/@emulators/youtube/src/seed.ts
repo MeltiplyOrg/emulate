@@ -125,8 +125,8 @@ export function applyYouTubeConfig(store: Store, config: YouTubeSeedConfig): voi
       video_count: 0,
       privacy_status: "public",
       made_for_kids: false,
-      thumbnail_url: `https://example.com/youtube-channel-${channelId}.jpg`,
-      banner_url: null,
+      thumbnail_url: input.thumbnail_url ?? `https://example.com/youtube-channel-${channelId}.jpg`,
+      banner_url: input.banner_url ?? null,
     });
     const user = ys.users.findOneBy("subject", owner?.subject ?? "");
     if (user && !user.channel_id) ys.users.update(user.id, { channel_id: channelId });

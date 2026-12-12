@@ -150,7 +150,7 @@ describe("Facebook object reads and authentication", () => {
         width: 200,
         height: 200,
         is_silhouette: false,
-        url: `https://graph.facebook.com/${testUserId}/picture?type=normal`,
+        url: `https://graph.facebook.com/cdn/picture/${testUserId}.png`,
       },
     });
     const redirect = await api(server, "/v27.0/me/picture", { redirect: "manual" });
@@ -234,6 +234,43 @@ describe("Facebook object reads and authentication", () => {
       tasks: expect.arrayContaining(["CREATE_CONTENT", "MANAGE", "ANALYZE"]),
     });
     expect(body.data[0].access_token).toMatch(/^EAA/);
+  });
+
+  it("exposes seeded Instagram business accounts through Page and object reads", async () => {
+    const server = setup({
+      pages: [
+        {
+          id: "1353269864728880",
+          name: "Linked Instagram Page",
+          instagram_business_account: {
+            instagram_id: "17841405309211844",
+            username: "instagramapitestuser",
+            name: "Instagram API Test User",
+            profile_picture_url: "https://example.com/instagramapitestuser.jpg",
+          },
+          roles: [{ username: "facebookapitestuser", tasks: ["MANAGE", "CREATE_CONTENT", "ANALYZE"] }],
+        },
+      ],
+    });
+    const accounts = await api(server, "/v27.0/me/accounts?fields=id,name,instagram_business_account");
+    expect(accounts.status).toBe(200);
+    const rows = (await json(accounts)).data;
+    expect(rows.find((row: any) => row.id === "1353269864728880")).toMatchObject({
+      instagram_business_account: { id: "17841405309211844" },
+    });
+
+    const pageDetails = await api(server, "/v27.0/1353269864728880?fields=id,name,access_token");
+    expect(pageDetails.status).toBe(200);
+    expect((await json(pageDetails)).access_token).toMatch(/^EAA/);
+
+    const instagramUser = await api(server, "/v27.0/17841405309211844?fields=id,username,name,profile_picture_url");
+    expect(instagramUser.status).toBe(200);
+    expect(await json(instagramUser)).toEqual({
+      id: "17841405309211844",
+      username: "instagramapitestuser",
+      name: "Instagram API Test User",
+      profile_picture_url: "https://example.com/instagramapitestuser.jpg",
+    });
   });
 
   it("serves the control inspector before generic object routes", async () => {
@@ -696,10 +733,13 @@ describe("Facebook comments, likes, insights, and search", () => {
 
   it("returns deterministic Page and post insights in documented metric shape", async () => {
     const server = setup();
-    const pageInsights = await api(server, `/v27.0/${testPageId}/insights?metric=page_impressions_unique,page_fans`);
+    const pageInsights = await api(
+      server,
+      `/v27.0/${testPageId}/insights?metric=page_impressions_unique,page_fans,page_posts_impressions_unique,page_daily_follows,page_video_views`,
+    );
     expect(pageInsights.status).toBe(200);
     const pageBody = await json(pageInsights);
-    expect(pageBody.data).toHaveLength(6);
+    expect(pageBody.data).toHaveLength(15);
     expect(pageBody.data[0]).toMatchObject({
       name: "page_impressions_unique",
       period: "day",
@@ -745,6 +785,63 @@ describe("Facebook comments, likes, insights, and search", () => {
       reviewer: { name: "Cinderella Hoover" },
     });
   });
+});
+
+it("creates and publishes Instagram media containers through the Facebook Graph host", async () => {
+  const server = setup({
+    pages: [
+      {
+        id: testPageId,
+        name: "Linked Instagram Page",
+        instagram_business_account: {
+          instagram_id: "17841405309211844",
+          username: "instagramapitestuser",
+          name: "Instagram API Test User",
+          profile_picture_url: "https://example.com/instagramapitestuser.jpg",
+        },
+        roles: [{ username: "facebookapitestuser", tasks: ["MANAGE", "CREATE_CONTENT"] }],
+      },
+    ],
+  });
+  const container = await api(
+    server,
+    `/v25.0/17841405309211844/media`,
+    form({ image_url: "https://example.com/image.jpg", caption: "Instagram Graph validation" }),
+  );
+  expect(container.status).toBe(200);
+  const containerBody = await json(container);
+  expect(containerBody.id).toBeTruthy();
+  const status = await api(server, `/v25.0/${containerBody.id}?fields=status_code,status`);
+  expect(status.status).toBe(200);
+  expect((await json(status)).status_code).toBe("FINISHED");
+
+  const published = await api(
+    server,
+    `/v25.0/17841405309211844/media_publish`,
+    form({ creation_id: containerBody.id }),
+  );
+  expect(published.status).toBe(200);
+  const publishedBody = await json(published);
+  expect(publishedBody.id).toBeTruthy();
+  expect(publishedBody.id).not.toBe(containerBody.id);
+  const media = await api(server, `/v25.0/${publishedBody.id}?fields=id,permalink`);
+  expect(media.status).toBe(200);
+  expect((await json(media)).permalink).toBe(`https://www.instagram.com/p/${publishedBody.id}/`);
+
+  const accountInsights = await api(server, `/v25.0/17841405309211844/insights?metric=follower_count,reach&period=day`);
+  expect(accountInsights.status).toBe(200);
+  expect((await json(accountInsights)).data.map((metric: any) => metric.name)).toEqual(["follower_count", "reach"]);
+  const mediaInsights = await api(server, `/v25.0/${publishedBody.id}/insights?metric=views,reach,likes,comments`);
+  expect(mediaInsights.status).toBe(200);
+  expect((await json(mediaInsights)).data.map((metric: any) => metric.name)).toEqual([
+    "views",
+    "reach",
+    "likes",
+    "comments",
+  ]);
+  const businesses = await api(server, "/v25.0/me/businesses");
+  expect(businesses.status).toBe(200);
+  expect((await json(businesses)).data).toEqual([]);
 });
 
 describe("Facebook webhooks, strict scopes, and reset", () => {

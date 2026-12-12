@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import type { Context, Store, TokenMap } from "@emulators/core";
+import { readFormBodyToken, type Context, type Store, type TokenMap } from "@emulators/core";
 import type { FacebookPage, FacebookTokenRecord, FacebookUser } from "./entities.js";
 import { DEFAULT_FACEBOOK_SCOPES, invalidTokenError, missingTokenError, permissionError } from "./helpers.js";
 import { getAccessTokens, getFacebookStore } from "./store.js";
@@ -16,6 +16,7 @@ export interface FacebookAuthContext {
 
 export type FacebookLogicalScope =
   | "public_profile"
+  | "business_management"
   | "user_posts"
   | "user_photos"
   | "user_videos"
@@ -28,7 +29,12 @@ export type FacebookLogicalScope =
   | "pages_manage_metadata"
   | "pages_messaging"
   | "read_insights"
-  | "publish_video";
+  | "publish_video"
+  | "instagram_basic"
+  | "instagram_content_publish"
+  | "instagram_manage_comments"
+  | "instagram_manage_insights"
+  | "instagram_manage_messages";
 
 export async function facebookRequestToken(c: Context): Promise<string | undefined> {
   const authHeader = c.req.header("Authorization");
@@ -37,17 +43,7 @@ export async function facebookRequestToken(c: Context): Promise<string | undefin
   }
   const queryToken = c.req.query("access_token")?.trim();
   if (queryToken) return queryToken;
-  if (!["POST", "PUT", "PATCH", "DELETE"].includes(c.req.method)) return undefined;
-  const contentType = c.req.header("Content-Type") ?? "";
-  if (!contentType.includes("application/x-www-form-urlencoded") && !contentType.includes("multipart/form-data")) {
-    return undefined;
-  }
-  try {
-    const text = await c.req.raw.clone().text();
-    return new URLSearchParams(text).get("access_token")?.trim() || undefined;
-  } catch {
-    return undefined;
-  }
+  return readFormBodyToken(c);
 }
 
 export function issueUserToken(
