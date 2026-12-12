@@ -467,7 +467,7 @@ function createVideo(ctx: YouTubeRouteContext, channelId: string, metadata: Reco
     caption: false,
     licensed_content: false,
     projection: "rectangular",
-    upload_status: "uploaded",
+    upload_status: "processed",
     privacy_status: typeof status.privacyStatus === "string" ? status.privacyStatus : "private",
     license: typeof status.license === "string" ? status.license : "youtube",
     embeddable: typeof status.embeddable === "boolean" ? status.embeddable : true,

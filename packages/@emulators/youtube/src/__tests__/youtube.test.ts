@@ -370,6 +370,19 @@ describe("YouTube channels and videos", () => {
     expect(listedVideo.id).toBe(video.id);
     expect(listedVideo.processingDetails.processingStatus).toBe("succeeded");
   });
+
+  it("marks direct video inserts as processed", async () => {
+    const server = setup();
+    const inserted = await api(
+      server,
+      `/youtube/v3/videos?part=snippet,status`,
+      jsonBody({ snippet: { title: "Direct insert" }, status: { privacyStatus: "public" } }),
+    );
+    expect(inserted.status).toBe(200);
+    const video = await json(inserted);
+    const listed = await api(server, `/youtube/v3/videos?part=status,processingDetails&id=${video.id}`);
+    expect((await json(listed)).items[0].processingDetails.processingStatus).toBe("succeeded");
+  });
 });
 
 describe("YouTube playlists, items, and search", () => {
