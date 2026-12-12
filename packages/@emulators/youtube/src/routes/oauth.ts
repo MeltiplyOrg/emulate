@@ -11,6 +11,7 @@ import {
   DEFAULT_YOUTUBE_SCOPES,
   issueYouTubeToken,
   normalizeScopes,
+  resolveYouTubeAuth,
   revokeYouTubeToken,
   useYouTubeRefreshToken,
   YOUTUBE_SCOPES,
@@ -46,6 +47,8 @@ function splitScopes(value: string): string[] {
   ];
 }
 
+const GOOGLE_IDENTITY_SCOPES = ["openid", "profile", "email"];
+
 function authErrorPage(c: Context, message: string): Response {
   return c.html(renderErrorPage("YouTube authorization error", message, "google"), 400);
 }
@@ -75,7 +78,9 @@ async function authorize(c: Context, ctx: YouTubeRouteContext): Promise<Response
   if (responseType !== "code") return authErrorPage(c, "YouTube OAuth requires response_type=code.");
   const requestedScopes = normalizeScopes(splitScopes(scope));
   const unsupportedScope = requestedScopes.find(
-    (requested) => !DEFAULT_YOUTUBE_SCOPES.includes(requested as (typeof DEFAULT_YOUTUBE_SCOPES)[number]),
+    (requested) =>
+      !DEFAULT_YOUTUBE_SCOPES.includes(requested as (typeof DEFAULT_YOUTUBE_SCOPES)[number]) &&
+      !GOOGLE_IDENTITY_SCOPES.includes(requested),
   );
   if (unsupportedScope) return authErrorPage(c, `Unsupported scope: ${unsupportedScope}`);
   if (!["online", "offline"].includes(url.searchParams.get("access_type") ?? "online"))
@@ -230,6 +235,17 @@ async function tokenExchange(c: Context, ctx: YouTubeRouteContext): Promise<Resp
   return oauthError(c, "unsupported_grant_type", "Use authorization_code or refresh_token");
 }
 
+async function userInfo(c: Context, ctx: YouTubeRouteContext): Promise<Response> {
+  const auth = resolveYouTubeAuth(c, ctx.store);
+  if (!auth?.user) return oauthError(c, "invalid_token", "The access token is invalid or expired", 401);
+  return c.json({
+    sub: auth.user.subject,
+    name: auth.user.name,
+    email: auth.user.email,
+    email_verified: true,
+  });
+}
+
 async function revoke(c: Context, ctx: YouTubeRouteContext): Promise<Response> {
   const params = await readParams(c);
   const token = typeof params.token === "string" ? params.token : (c.req.query("token") ?? "");
@@ -240,8 +256,11 @@ async function revoke(c: Context, ctx: YouTubeRouteContext): Promise<Response> {
 
 export function oauthRoutes(ctx: YouTubeRouteContext): void {
   const { app } = ctx;
+  app.get("/o/oauth2/auth", (c) => authorize(c, ctx));
   app.get("/o/oauth2/v2/auth", (c) => authorize(c, ctx));
   app.post("/o/oauth2/v2/auth/callback", (c) => authorizeCallback(c, ctx));
+  app.post("/oauth2/v4/token", (c) => tokenExchange(c, ctx));
+  app.get("/oauth2/v3/userinfo", (c) => userInfo(c, ctx));
   app.post("/oauth2/token", (c) => tokenExchange(c, ctx));
   app.post("/token", (c) => tokenExchange(c, ctx));
   app.post("/oauth2/revoke", (c) => revoke(c, ctx));
