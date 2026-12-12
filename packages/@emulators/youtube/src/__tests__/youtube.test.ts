@@ -71,7 +71,9 @@ async function completeAuthorize(
   });
   const page = await server.app.request(`${base}/o/oauth2/v2/auth?${query}`);
   expect(page.status).toBe(200);
-  expect(await page.text()).toContain("Sign in with Google");
+  const html = await page.text();
+  expect(html).toContain("Sign in with Google");
+  expect(html).toContain('action="/o/oauth2/v2/auth/callback"');
   const callback = await server.app.request(
     `${base}/o/oauth2/v2/auth/callback`,
     form({ ...Object.fromEntries(query), email: "youtubeapitestuser@example.com" }),

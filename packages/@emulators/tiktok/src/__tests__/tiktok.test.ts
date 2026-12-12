@@ -70,7 +70,9 @@ async function completeAuthorize(
   }
   const page = await server.app.request(`${base}/v2/auth/authorize/?${query}`);
   expect(page.status).toBe(200);
-  expect(await page.text()).toContain("Log in with TikTok");
+  const html = await page.text();
+  expect(html).toContain("Log in with TikTok");
+  expect(html).toContain('action="/v2/auth/authorize/callback/"');
   const fields = Object.fromEntries(query);
   fields.open_id = userOpenId;
   const callback = await server.app.request(`${base}/v2/auth/authorize/callback/`, form(fields));

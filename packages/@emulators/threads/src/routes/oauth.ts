@@ -70,7 +70,7 @@ function renderAuthorizePage(
   users: Array<{ threads_id: string; username: string; name: string }>,
   fields: Record<string, string>,
 ): Response {
-  const action = `${new URL(c.req.url).origin}/oauth/authorize/callback`;
+  const action = "/oauth/authorize/callback";
   const buttons = users
     .map((user) =>
       renderUserButton({
