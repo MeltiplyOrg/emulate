@@ -248,6 +248,7 @@ async function videosList(c: Context, ctx: YouTubeRouteContext): Promise<Respons
     "status",
     "statistics",
     "processingDetails",
+    "paidProductPlacementDetails",
     "player",
     "topicDetails",
     "recordingDetails",
