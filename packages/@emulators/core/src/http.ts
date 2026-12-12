@@ -167,8 +167,8 @@ function firstForwardedHeader(value: string | undefined): string | undefined {
 export function forwardedRequestOrigin(c: Context, baseUrl: string): string {
   const base = new URL(baseUrl);
   const mountPath = base.pathname.replace(/\/+$/, "");
-  const localBase =
-    ["localhost", "127.0.0.1", "::1", "0.0.0.0"].includes(base.hostname) || base.hostname.endsWith(".localhost");
+  const hostname = base.hostname.replace(/^\[|\]$/g, "");
+  const localBase = ["localhost", "127.0.0.1", "::1", "0.0.0.0"].includes(hostname) || hostname.endsWith(".localhost");
   if (!localBase) return `${base.origin}${mountPath}`;
   const host = firstForwardedHeader(c.req.header("X-Forwarded-Host")) ?? firstForwardedHeader(c.req.header("Host"));
   if (!host) return `${base.origin}${mountPath}`;
