@@ -158,7 +158,7 @@ export function applyYouTubeConfig(store: Store, config: YouTubeSeedConfig): voi
       public_stats_viewable: true,
       made_for_kids: false,
       contains_synthetic_media: null,
-      has_paid_product_placement: false,
+      has_paid_product_placement: null,
       view_count: input.view_count ?? 0,
       like_count: input.like_count ?? 0,
       comment_count: input.comment_count ?? 0,

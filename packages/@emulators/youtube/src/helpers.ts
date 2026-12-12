@@ -208,9 +208,13 @@ export function serializeVideo(video: YouTubeVideo, channelTitle: string): Recor
       selfDeclaredMadeForKids: video.made_for_kids,
       ...(video.contains_synthetic_media === null ? {} : { containsSyntheticMedia: video.contains_synthetic_media }),
     },
-    paidProductPlacementDetails: {
-      hasPaidProductPlacement: video.has_paid_product_placement,
-    },
+    ...(video.has_paid_product_placement === null
+      ? {}
+      : {
+          paidProductPlacementDetails: {
+            hasPaidProductPlacement: video.has_paid_product_placement,
+          },
+        }),
     processingDetails: {
       processingStatus: video.upload_status === "processed" ? "succeeded" : "processing",
       processingProgress: {

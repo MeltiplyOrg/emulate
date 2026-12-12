@@ -346,9 +346,8 @@ async function videosUpdate(c: Context, ctx: YouTubeRouteContext): Promise<Respo
     has_paid_product_placement:
       typeof body.paidProductPlacementDetails === "object" &&
       body.paidProductPlacementDetails &&
-      !Array.isArray(body.paidProductPlacementDetails) &&
-      typeof (body.paidProductPlacementDetails as Record<string, unknown>).hasPaidProductPlacement === "boolean"
-        ? ((body.paidProductPlacementDetails as Record<string, unknown>).hasPaidProductPlacement as boolean)
+      !Array.isArray(body.paidProductPlacementDetails)
+        ? (body.paidProductPlacementDetails as Record<string, unknown>).hasPaidProductPlacement === true
         : video.has_paid_product_placement,
   });
   return c.json(selectResource(serializeVideo(updated!, channelTitle(ctx, updated!.channel_id)), parts(c)));
@@ -477,7 +476,12 @@ function createVideo(ctx: YouTubeRouteContext, channelId: string, metadata: Reco
         ? status.selfDeclaredMadeForKids
         : status.madeForKids === true,
     contains_synthetic_media: typeof status.containsSyntheticMedia === "boolean" ? status.containsSyntheticMedia : null,
-    has_paid_product_placement: paidProductPlacement.hasPaidProductPlacement === true,
+    has_paid_product_placement:
+      typeof metadata.paidProductPlacementDetails === "object" &&
+      metadata.paidProductPlacementDetails &&
+      !Array.isArray(metadata.paidProductPlacementDetails)
+        ? paidProductPlacement.hasPaidProductPlacement === true
+        : null,
     view_count: 0,
     like_count: 0,
     comment_count: 0,

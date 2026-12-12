@@ -50,7 +50,7 @@ export interface YouTubeVideo extends Entity {
   public_stats_viewable: boolean;
   made_for_kids: boolean;
   contains_synthetic_media: boolean | null;
-  has_paid_product_placement: boolean;
+  has_paid_product_placement: boolean | null;
   view_count: number;
   like_count: number;
   comment_count: number;
