@@ -46,6 +46,7 @@ const SERVICE_NAME_LIST = [
   "shopify",
   "threads",
   "instagram",
+  "facebook",
 ] as const;
 export type ServiceName = (typeof SERVICE_NAME_LIST)[number];
 export const SERVICE_NAMES: readonly ServiceName[] = SERVICE_NAME_LIST;
@@ -880,6 +881,79 @@ export const SERVICE_REGISTRY: Record<ServiceName, ServiceEntry> = {
           },
         ],
         hashtags: [{ name: "emulation" }],
+      },
+    },
+  },
+  facebook: {
+    label: "Facebook Graph API emulator",
+    endpoints:
+      "Login dialog OAuth and tokens, users, Pages, posts, photos, videos, albums, comments, mentions, likes, settings, roles, ratings, blocking, insights, search, webhooks, pagination, inspector",
+    async load() {
+      const mod = await import("@emulators/facebook");
+      return { plugin: mod.facebookPlugin, seedFromConfig: mod.seedFromConfig };
+    },
+    defaultFallback(cfg) {
+      const firstUser = (cfg?.users as Array<{ key?: string; email?: string }> | undefined)?.[0];
+      const login = firstUser?.key ?? firstUser?.email?.split("@")[0] ?? "facebookapitestuser";
+      return {
+        login,
+        id: 1,
+        scopes: [
+          "public_profile",
+          "email",
+          "user_posts",
+          "user_photos",
+          "user_videos",
+          "user_likes",
+          "pages_show_list",
+          "pages_read_engagement",
+          "pages_read_user_content",
+          "pages_manage_posts",
+          "pages_manage_engagement",
+          "pages_manage_metadata",
+          "pages_messaging",
+          "read_insights",
+          "publish_video",
+        ],
+      };
+    },
+    initConfig: {
+      facebook: {
+        oauth_clients: [
+          {
+            client_id: "facebook-local-app",
+            client_secret: "facebook-local-secret",
+            name: "Local Facebook App",
+            redirect_uris: ["http://localhost:3000/api/auth/callback/facebook"],
+          },
+        ],
+        users: [
+          {
+            key: "facebookapitestuser",
+            first_name: "Facebook",
+            last_name: "User",
+            name: "Facebook API Test User",
+            email: "facebookapitestuser@example.com",
+          },
+        ],
+        pages: [
+          {
+            name: "Emulate Dev Page",
+            category: "Software",
+            roles: [
+              {
+                username: "facebookapitestuser",
+                tasks: ["ADVERTISE", "ANALYZE", "CREATE_CONTENT", "MANAGE", "MANAGE_LEADS", "MESSAGING", "MODERATE", "VIEW_MONETIZATION_INSIGHTS"],
+              },
+            ],
+          },
+        ],
+        posts: [
+          {
+            page: "Emulate Dev Page",
+            message: "Hello from the local Facebook emulator.",
+          },
+        ],
       },
     },
   },

@@ -624,3 +624,33 @@ instagram:
 ```
 
 `strict_scopes` rejects tokens the emulator did not issue and enforces expiry and requested scopes. `publish_processing_ms` keeps newly created hosted publishing containers in `IN_PROGRESS` for the specified number of milliseconds. Seeded media references its owner with `username`. See the [Instagram documentation](/docs/instagram) for OAuth, media reading, publishing, resumable upload, comments, hashtags, discovery, insights, webhooks, and control routes.
+
+## Facebook Seed Config
+
+```yaml
+facebook:
+  strict_scopes: false
+  oauth_clients:
+    - client_id: facebook-local-app
+      client_secret: facebook-local-secret
+      name: Local Facebook App
+      redirect_uris:
+        - http://localhost:3000/api/auth/callback/facebook
+  users:
+    - key: facebookapitestuser
+      first_name: Facebook
+      last_name: User
+      name: Facebook API Test User
+      email: facebookapitestuser@example.com
+  pages:
+    - name: Emulate Dev Page
+      category: Software
+      roles:
+        - username: facebookapitestuser
+          tasks: [ADVERTISE, ANALYZE, CREATE_CONTENT, MANAGE, MANAGE_LEADS, MESSAGING, MODERATE, VIEW_MONETIZATION_INSIGHTS]
+  posts:
+    - page: Emulate Dev Page
+      message: Hello from the local Facebook emulator.
+```
+
+`strict_scopes` rejects tokens the emulator did not issue and enforces expiry and requested scopes. Seed references use `username` as the stable key for a configured user because Facebook people do not have public usernames; the user `key` field controls that reference. Seeded roles control Page task enforcement. See the [Facebook documentation](/docs/facebook) for OAuth, users, Pages, publishing, comments, likes, insights, search, webhooks, and control routes.

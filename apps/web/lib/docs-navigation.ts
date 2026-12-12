@@ -43,6 +43,7 @@ export const docsSections: NavSection[] = [
       { name: "Shopify Storefront API", label: "Shopify", href: "/docs/shopify" },
       { name: "Threads API", label: "Threads", href: "/docs/threads" },
       { name: "Instagram Platform API", label: "Instagram", href: "/docs/instagram" },
+      { name: "Facebook Graph API", label: "Facebook", href: "/docs/facebook" },
     ],
   },
   {

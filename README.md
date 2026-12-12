@@ -39,6 +39,7 @@ All services listen on IPv4 loopback (`127.0.0.1`) by default. No config file ne
 - **Shopify** on `http://localhost:4017`
 - **Threads** on `http://localhost:4018`
 - **Instagram** on `http://localhost:4019`
+- **Facebook** on `http://localhost:4020`
 
 Stripe webhooks configured with a secret include a `Stripe-Signature` header signed over the timestamp and raw request body.
 
@@ -1778,6 +1779,80 @@ instagram:
 ### Control and inspection
 
 `GET /_instagram` opens the inspector. `GET /_instagram/media`, `GET /_instagram/oauth`, `GET /_instagram/webhooks`, `GET /_instagram/state`, and `GET /_instagram/webhook-deliveries` expose local state with secrets redacted. `POST /_instagram/reset` restores the configured seed and clears tokens, containers, comments, runtime media, and hashtag-search events.
+
+## Facebook Graph API
+
+Stateful Facebook Graph API emulation with Login OAuth, user and Page tokens, public profiles, Pages, publishing, photos, videos, comments and mentions, likes, settings, reviews, blocking, deterministic insights, Page search, webhooks, field selection, and cursor pagination. Graph routes are available at the root and under version prefixes from `/v21.0` through `/v27.0`.
+
+### Start
+
+```bash
+# Facebook only (defaults to http://localhost:4000)
+npx emulate --service facebook
+```
+
+When all services are started together, Facebook listens on `http://localhost:4020`.
+
+### OAuth
+
+The seeded client is `facebook-local-app` with secret `facebook-local-secret` and callback `http://localhost:3000/api/auth/callback/facebook`. `GET /v27.0/dialog/oauth` validates the client, exact redirect URI, response type, and scopes. The local approval page redirects with a code, token fragment, or both according to `response_type`; cancellation redirects with `error_reason=user_denied`, `error=access_denied`, and the documented description.
+
+`GET` or `POST /v27.0/oauth/access_token` exchanges single-use codes. `grant_type=fb_exchange_token` creates a 60-day user token, `grant_type=client_credentials` returns the documented `{app-id}|{app-secret}` app token, and `/v27.0/oauth/client_code` implements the machine-ID client-code flow. `GET /v27.0/me/accounts` returns Page access tokens and task lists. `GET /v27.0/debug_token` returns app, type, user, Page, scope, and expiry metadata.
+
+Unknown nonempty bearer tokens are accepted as the seeded fallback user by default. Set `facebook.strict_scopes: true` to reject tokens the emulator did not issue and to enforce expiry and scopes.
+
+### Endpoints
+
+- `GET /me` and `GET /{user-id}` - public-profile fields, picture data, and field selection
+- `GET /me/accounts` and `GET /me/permissions` - Page tokens, category data, tasks, and granted permissions
+- `GET` and `POST /{page-id}` - Page details and supported detail updates
+- `GET` and `POST /{page-id}/feed` - Page post reading and publishing
+- `GET /{page-id}/posts`, `/published_posts`, `/visitor_posts`, `/photos`, `/videos`, `/albums`, `/tagged`, `/settings`, `/roles`, `/ratings`, and `/blocked` - Page management edges
+- `POST /{owner-id}/photos` and `POST /{owner-id}/videos` - media creation with linked feed posts
+- `GET`, `POST`, and `DELETE /{post-id}`, `/{photo-id}`, `/{video-id}`, `/{album-id}`, and `/{comment-id}` - object reads and supported mutations
+- `GET` and `POST /{object-id}/comments` - top-level and stream comments, replies, hiding, and deletion
+- `GET`, `POST`, and `DELETE /{object-id}/likes` - actor listings, idempotent likes, unlikes, and summary counts
+- `GET /{page-id}/insights` and `GET /{post-id}/insights` - deterministic day, week, days_28, and lifetime metrics
+- `GET /search?type=page&q=...` - seeded Page search
+- `GET`, `POST`, and `DELETE /{page-id}/subscribed_apps` - Page webhook installation
+
+Publishing validates required message or link input, HTTP URLs, duplicate consecutive Page posts with error code `506`, and the documented 10 minute to 30 day scheduling window. Comments created through the Pages API are authored by the Page. User authors on Page objects use deterministic Page-scoped IDs. POSTing a message containing `@[id]` to a post or comment creates a mention reply and returns `{ "id": "comment_id" }`.
+
+Errors use standard Graph envelopes with `error.message`, `error.type`, `error.code`, optional subcodes and user-facing fields, and `fbtrace_id`. Pagination uses opaque cursors with conditional `next` and `previous` URLs. Feed edges accept `since` and `until` filters.
+
+### Seed config
+
+```yaml
+facebook:
+  strict_scopes: false
+  oauth_clients:
+    - client_id: facebook-local-app
+      client_secret: facebook-local-secret
+      name: Local Facebook App
+      redirect_uris:
+        - http://localhost:3000/api/auth/callback/facebook
+  users:
+    - key: facebookapitestuser
+      first_name: Facebook
+      last_name: User
+      name: Facebook API Test User
+      email: facebookapitestuser@example.com
+  pages:
+    - name: Emulate Dev Page
+      category: Software
+      roles:
+        - username: facebookapitestuser
+          tasks: [ADVERTISE, ANALYZE, CREATE_CONTENT, MANAGE, MANAGE_LEADS, MESSAGING, MODERATE, VIEW_MONETIZATION_INSIGHTS]
+  posts:
+    - page: Emulate Dev Page
+      message: Hello from the local Facebook emulator.
+```
+
+Seed references use `username` as the stable key for a configured user because Facebook people do not have public usernames. Pages, posts, photos, videos, albums, comments, reviews, OAuth clients, and webhook subscriptions can use deterministic external IDs.
+
+### Control and inspection
+
+`GET /_facebook` opens the inspector. `GET /_facebook/graph`, `GET /_facebook/oauth`, `GET /_facebook/webhooks`, `GET /_facebook/state`, and `GET /_facebook/webhook-deliveries` expose local state with secrets redacted. `POST /_facebook/reset` restores the configured seed and clears tokens, runtime objects, blocked-user state, and Page app installations.
 
 ## Apple Sign In
 
