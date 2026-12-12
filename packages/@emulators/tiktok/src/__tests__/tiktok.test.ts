@@ -324,6 +324,23 @@ describe("TikTok content posting lifecycle", () => {
     expect(statusBody.data.publicaly_available_post_id[0]).toMatch(/^733/);
   });
 
+  it("does not double slashes in upload URLs when the base URL ends in one", async () => {
+    const server = createServer(tiktokPlugin, { baseUrl: `${base}/` });
+    tiktokPlugin.seed?.(server.store, `${base}/`);
+    const init = await api(
+      server,
+      `/v2/post/publish/video/init/`,
+      jsonBody({
+        post_info: { title: "Trailing slash upload", privacy_level: "SELF_ONLY" },
+        source_info: { source: "FILE_UPLOAD", video_size: 11, chunk_size: 11, total_chunk_count: 1 },
+      }),
+    );
+    expect(init.status).toBe(200);
+    const uploadUrl = (await json(init)).data.upload_url;
+    expect(uploadUrl).not.toContain("//v2/upload");
+    expect(new URL(uploadUrl).pathname).toMatch(/^\/v2\/upload\/publish\//);
+  });
+
   it("uploads chunked file content with byte accounting and creates the video only when complete", async () => {
     const server = setup();
     const total = 10 * 1024 * 1024;

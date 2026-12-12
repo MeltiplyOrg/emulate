@@ -497,7 +497,7 @@ async function videosInsert(c: Context, ctx: YouTubeRouteContext): Promise<Respo
     return new Response(null, {
       status: 200,
       headers: {
-        Location: `${ctx.baseUrl}/upload/youtube/v3/videos/${session.session_id}`,
+        Location: `${ctx.baseUrl.replace(/\/+$/, "")}/upload/youtube/v3/videos/${session.session_id}`,
         "X-Upload-Upload-Type": "resumable",
       },
     });
