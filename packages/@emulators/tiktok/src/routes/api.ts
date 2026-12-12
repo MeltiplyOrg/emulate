@@ -424,8 +424,6 @@ async function uploadChunk(c: Context, ctx: TikTokRouteContext): Promise<Respons
   const contentType = c.req.header("Content-Type") ?? "";
   if (!/^video\/(mp4|quicktime|webm)(;|$)/i.test(contentType))
     return tiktokError(c, 400, "invalid_param", "Content-Type must be video/mp4, video/quicktime, or video/webm");
-  const contentLength = integerParam(c.req.header("Content-Length")) ?? integerParam(c.req.header("content-length"));
-  if (contentLength === undefined) return tiktokError(c, 411, "invalid_param", "Content-Length is required");
   const range = c.req.header("Content-Range") ?? "";
   const match = /^bytes (\d+)-(\d+)\/(\d+)$/.exec(range);
   if (!match) return tiktokError(c, 400, "invalid_param", "Content-Range must use bytes first-last/total");
@@ -433,6 +431,8 @@ async function uploadChunk(c: Context, ctx: TikTokRouteContext): Promise<Respons
   const last = Number(match[2]);
   const total = Number(match[3]);
   const body = Buffer.from(await c.req.arrayBuffer());
+  const contentLength =
+    integerParam(c.req.header("Content-Length")) ?? integerParam(c.req.header("content-length")) ?? body.byteLength;
   if (total !== publish.video_size)
     return tiktokError(c, 400, "invalid_param", "Content-Range total does not match video_size");
   if (body.byteLength !== contentLength || contentLength !== last - first + 1)
