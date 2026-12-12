@@ -21,7 +21,13 @@
       "description": "Local drop-in replacement services for CI and no-network sandboxes. Fully stateful, production-fidelity API emulation. Not mocks.",
       "ogImage": "/og",
       "ogTitle": "emulate | API emulators for local dev, CI and sandboxes",
-      "headings": ["Quick Start", "CLI", "Options", "Programmatic API", "Framework Integration"]
+      "headings": [
+        "Quick Start",
+        "CLI",
+        "Options",
+        "Programmatic API",
+        "Framework Integration"
+      ]
     },
     "/docs/custom-emulators": {
       "title": "Custom Emulators | emulate",
@@ -133,7 +139,14 @@
       "description": "Local drop-in replacement services for CI and no-network sandboxes. Fully stateful, production-fidelity API emulation.",
       "ogImage": "/og/vercel",
       "ogTitle": "Vercel API | emulate",
-      "headings": ["User & Teams", "Projects", "Deployments", "Domains", "Environment Variables", "Blob"]
+      "headings": [
+        "User & Teams",
+        "Projects",
+        "Deployments",
+        "Domains",
+        "Environment Variables",
+        "Blob"
+      ]
     },
     "/docs/github": {
       "title": "GitHub API | emulate",
@@ -242,7 +255,12 @@
       "description": "Local drop-in replacement services for CI and no-network sandboxes. Fully stateful, production-fidelity API emulation.",
       "ogImage": "/og/apple",
       "ogTitle": "Apple Sign In | emulate",
-      "headings": ["Endpoints", "Authorization Flow", "ID Token", "Supported Parameters"]
+      "headings": [
+        "Endpoints",
+        "Authorization Flow",
+        "ID Token",
+        "Supported Parameters"
+      ]
     },
     "/docs/microsoft": {
       "title": "Microsoft Entra ID | emulate",
@@ -264,28 +282,56 @@
       "description": "Local drop-in replacement services for CI and no-network sandboxes. Fully stateful, production-fidelity API emulation.",
       "ogImage": "/og/aws",
       "ogTitle": "AWS | emulate",
-      "headings": ["S3", "SQS", "IAM", "STS", "KMS", "External backend", "Inspector"]
+      "headings": [
+        "S3",
+        "SQS",
+        "IAM",
+        "STS",
+        "KMS",
+        "External backend",
+        "Inspector"
+      ]
     },
     "/docs/okta": {
       "title": "Okta | emulate",
       "description": "Local drop-in replacement services for CI and no-network sandboxes. Fully stateful, production-fidelity API emulation.",
       "ogImage": "/og/okta",
       "ogTitle": "Okta | emulate",
-      "headings": ["OAuth / OIDC", "Users", "Groups", "Apps", "Authorization Servers"]
+      "headings": [
+        "OAuth / OIDC",
+        "Users",
+        "Groups",
+        "Apps",
+        "Authorization Servers"
+      ]
     },
     "/docs/mongoatlas": {
       "title": "MongoDB Atlas | emulate",
       "description": "Local drop-in replacement services for CI and no-network sandboxes. Fully stateful, production-fidelity API emulation.",
       "ogImage": "/og/mongoatlas",
       "ogTitle": "MongoDB Atlas | emulate",
-      "headings": ["Admin API", "Projects", "Clusters", "Database Users", "Data Explorer", "Data API"]
+      "headings": [
+        "Admin API",
+        "Projects",
+        "Clusters",
+        "Database Users",
+        "Data Explorer",
+        "Data API"
+      ]
     },
     "/docs/resend": {
       "title": "Resend | emulate",
       "description": "Local drop-in replacement services for CI and no-network sandboxes. Fully stateful, production-fidelity API emulation.",
       "ogImage": "/og/resend",
       "ogTitle": "Resend | emulate",
-      "headings": ["Emails", "Idempotency", "Domains", "API Keys", "Audiences & Contacts", "Inbox"]
+      "headings": [
+        "Emails",
+        "Idempotency",
+        "Domains",
+        "API Keys",
+        "Audiences & Contacts",
+        "Inbox"
+      ]
     },
     "/docs/stripe": {
       "title": "Stripe | emulate",
@@ -370,6 +416,42 @@
         "Current Limits"
       ]
     },
+    "/docs/threads": {
+      "title": "Threads API | emulate",
+      "description": "Local drop-in replacement services for CI and no-network sandboxes. Fully stateful, production-fidelity API emulation.",
+      "ogImage": "/og/threads",
+      "ogTitle": "Threads API | emulate",
+      "headings": [
+        "Start",
+        "URL mapping",
+        "OAuth",
+        "API coverage",
+        "Publishing behavior",
+        "Response behavior",
+        "Seed config",
+        "Webhooks",
+        "Control and inspection",
+        "Limits"
+      ]
+    },
+    "/docs/instagram": {
+      "title": "Instagram Platform API | emulate",
+      "description": "Local drop-in replacement services for CI and no-network sandboxes. Fully stateful, production-fidelity API emulation.",
+      "ogImage": "/og/instagram",
+      "ogTitle": "Instagram Platform API | emulate",
+      "headings": [
+        "Start",
+        "URL mapping",
+        "OAuth",
+        "API coverage",
+        "Publishing behavior",
+        "Response behavior",
+        "Seed config",
+        "Webhooks",
+        "Control and inspection",
+        "Limits"
+      ]
+    },
     "/docs/authentication": {
       "title": "Authentication | emulate",
       "description": "Local drop-in replacement services for CI and no-network sandboxes. Fully stateful, production-fidelity API emulation.",
@@ -392,7 +474,13 @@
       "description": "Local drop-in replacement services for CI and no-network sandboxes. Fully stateful, production-fidelity API emulation.",
       "ogImage": "/og/architecture",
       "ogTitle": "Architecture | emulate",
-      "headings": ["Core", "Plugin System", "In-Memory State", "Middleware", "Custom emulators"]
+      "headings": [
+        "Core",
+        "Plugin System",
+        "In-Memory State",
+        "Middleware",
+        "Custom emulators"
+      ]
     }
   },
   "redirects": {

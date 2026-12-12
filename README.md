@@ -38,6 +38,7 @@ All services listen on IPv4 loopback (`127.0.0.1`) by default. No config file ne
 - **WebAuthn** on `http://localhost:4016`
 - **Shopify** on `http://localhost:4017`
 - **Threads** on `http://localhost:4018`
+- **Instagram** on `http://localhost:4019`
 
 Stripe webhooks configured with a secret include a `Stripe-Signature` header signed over the timestamp and raw request body.
 
@@ -271,7 +272,7 @@ afterAll(() => Promise.all([github.close(), vercel.close()]))
 
 | Option | Default | Description |
 |--------|---------|-------------|
-| `service` | *(required)* | Service name: `'vercel'`, `'github'`, `'google'`, `'slack'`, `'apple'`, `'microsoft'`, `'okta'`, `'aws'`, `'resend'`, `'stripe'`, `'mongoatlas'`, `'clerk'`, `'linear'`, `'twilio'`, `'ai'`, `'expo'`, `'webauthn'`, `'shopify'`, or `'threads'` |
+| `service` | *(required)* | Service name: `'vercel'`, `'github'`, `'google'`, `'slack'`, `'apple'`, `'microsoft'`, `'okta'`, `'aws'`, `'resend'`, `'stripe'`, `'mongoatlas'`, `'clerk'`, `'linear'`, `'twilio'`, `'ai'`, `'expo'`, `'webauthn'`, `'shopify'`, `'threads'`, or `'instagram'` |
 | `port` | `4000` | Port for the HTTP server |
 | `hostname` | `127.0.0.1` | Listening address for built-in and custom emulators |
 | `seed` | none | Inline seed data (same shape as YAML config) |
@@ -1701,6 +1702,82 @@ threads:
 ### Control and inspection
 
 `GET /_threads` opens the inspector. `GET /_threads/media`, `GET /_threads/oauth`, `GET /_threads/webhooks`, `GET /_threads/state`, and `GET /_threads/webhook-deliveries` expose local state with secrets redacted. `POST /_threads/reset` restores the configured seed and clears tokens, quota events, and runtime objects.
+
+## Instagram Platform API
+
+Stateful Instagram Platform emulation with Business Login OAuth, professional accounts, media reading, publishing containers, resumable upload sessions, comments, hashtags, business discovery, mentions, deterministic insights, webhooks, and rolling publishing quotas. API routes are available at the root and under Graph API version prefixes such as `/v27.0`.
+
+### Start
+
+```bash
+# Instagram only (defaults to http://localhost:4000)
+npx emulate --service instagram
+```
+
+When all services are started together, Instagram listens on `http://localhost:4019`.
+
+### OAuth
+
+The seeded client is `instagram-local-app` with secret `instagram-local-secret` and callback `http://localhost:3000/api/auth/callback/instagram`. The authorization page at `GET /oauth/authorize` validates the client, redirect URI, response type, and Instagram scopes, then redirects with a single-use code and the trailing `#_` fragment used by Instagram. Cancellation redirects with `error=access_denied`, `error_reason=user_denied`, and the documented error description.
+
+`POST /oauth/access_token` exchanges authorization codes and returns the documented `data` array containing the token, string user id, and permissions. `GET /access_token` with `grant_type=ig_exchange_token` exchanges a short-lived token for a 60-day token. `GET /refresh_access_token` with `grant_type=ig_refresh_token` refreshes an eligible long-lived token. `GET /debug_token` returns app, user, scope, and expiry metadata in the documented `data` object.
+
+Unknown nonempty bearer tokens are accepted as the seeded fallback user by default. Set `instagram.strict_scopes: true` to reject tokens the emulator did not issue and to enforce expiry and scopes.
+
+### Endpoints
+
+- `GET /me` and `GET /{ig-user-id}` - professional-account reads with field selection
+- `GET /{ig-user-id}/media` and `GET /{media-id}` - media reads with cursors, time filters, children, and field selection
+- `GET /{ig-user-id}/stories`, `/tags`, `/mentioned_media`, `/mentioned_comment`, and `/collaborative_media` - media discovery edges
+- `POST /{ig-user-id}/media` - image, video, reel, story, carousel-item, and carousel container creation
+- `GET /{container-id}` - container status and copyright-check state
+- `POST /ig-api-upload/v27.0/{container-id}` - resumable upload with `OAuth` authorization, `offset`, `file_size`, binary data, or `file_url`
+- `POST /{ig-user-id}/media_publish` - container publication
+- `GET` and `POST /{media-id}/comments` - comment listing and creation
+- `GET` and `POST /{comment-id}/replies` - reply listing and creation
+- `POST /{comment-id}` - hide or unhide a comment
+- `DELETE /{comment-id}` - delete a comment and its local replies
+- `POST /{media-id}` - enable or disable comments
+- `GET /ig_hashtag_search`, `GET /{hashtag-id}/top_media`, and `GET /{hashtag-id}/recent_media` - hashtag discovery
+- `GET /{ig-user-id}/recently_searched_hashtags` - rolling seven-day search history
+- `GET /{ig-user-id}/business_discovery` - seeded professional-account discovery
+- `GET /{media-id}/insights` and `GET /{ig-user-id}/insights` - deterministic metric responses
+- `GET /{ig-user-id}/content_publishing_limit` - rolling API publishing quota usage
+
+Publishing validates JPEG image URLs, mutually exclusive media URLs, the 2200 character caption limit, story caption restrictions, resumable-upload conflicts, carousel-item ownership and reuse, two to twenty carousel children, and the rule that reels cannot appear in carousels. Containers expire after 24 hours. Accounts can create 400 containers and publish 50 API posts in a rolling 24 hour period.
+
+Errors use Meta Graph-style envelopes with `error.message`, `error.type`, `error.code`, optional subcodes and user messages, and `fbtrace_id`. Field lists support comma-separated fields and nested field syntax.
+
+### Seed config
+
+```yaml
+instagram:
+  strict_scopes: false
+  publish_processing_ms: 0
+  oauth_clients:
+    - client_id: instagram-local-app
+      client_secret: instagram-local-secret
+      name: Local Instagram App
+      redirect_uris:
+        - http://localhost:3000/api/auth/callback/instagram
+  users:
+    - username: instagramapitestuser
+      name: Instagram API Test User
+      biography: Local test profile
+      account_type: BUSINESS
+  media:
+    - username: instagramapitestuser
+      caption: Hello from the local Instagram emulator. #emulation
+      media_type: IMAGE
+      media_product_type: FEED
+      media_url: https://example.com/image.jpg
+  hashtags:
+    - name: emulation
+```
+
+### Control and inspection
+
+`GET /_instagram` opens the inspector. `GET /_instagram/media`, `GET /_instagram/oauth`, `GET /_instagram/webhooks`, `GET /_instagram/state`, and `GET /_instagram/webhook-deliveries` expose local state with secrets redacted. `POST /_instagram/reset` restores the configured seed and clears tokens, containers, comments, runtime media, and hashtag-search events.
 
 ## Apple Sign In
 

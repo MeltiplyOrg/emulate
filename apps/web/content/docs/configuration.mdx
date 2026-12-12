@@ -595,3 +595,32 @@ threads:
 ```
 
 `strict_scopes` rejects tokens the emulator did not issue and enforces expiry, revocation, and requested scopes. `publish_processing_ms` keeps newly created publishing containers in `IN_PROGRESS` for the specified number of milliseconds. Seeded posts reference their owner with `username`. See the [Threads documentation](/docs/threads) for OAuth, publishing, reply management, search, insights, webhooks, and control routes.
+
+## Instagram Seed Config
+
+```yaml
+instagram:
+  strict_scopes: false
+  publish_processing_ms: 0
+  oauth_clients:
+    - client_id: instagram-local-app
+      client_secret: instagram-local-secret
+      name: Local Instagram App
+      redirect_uris:
+        - http://localhost:3000/api/auth/callback/instagram
+  users:
+    - username: instagramapitestuser
+      name: Instagram API Test User
+      biography: Local test profile
+      account_type: BUSINESS
+  media:
+    - username: instagramapitestuser
+      caption: Hello from the local Instagram emulator. #emulation
+      media_type: IMAGE
+      media_product_type: FEED
+      media_url: https://example.com/image.jpg
+  hashtags:
+    - name: emulation
+```
+
+`strict_scopes` rejects tokens the emulator did not issue and enforces expiry and requested scopes. `publish_processing_ms` keeps newly created hosted publishing containers in `IN_PROGRESS` for the specified number of milliseconds. Seeded media references its owner with `username`. See the [Instagram documentation](/docs/instagram) for OAuth, media reading, publishing, resumable upload, comments, hashtags, discovery, insights, webhooks, and control routes.

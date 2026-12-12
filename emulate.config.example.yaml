@@ -485,3 +485,26 @@ threads:
       address: Ho Chi Minh City, Vietnam
       latitude: 10.8231
       longitude: 106.6297
+
+instagram:
+  strict_scopes: false
+  publish_processing_ms: 0
+  oauth_clients:
+    - client_id: instagram-local-app
+      client_secret: instagram-local-secret
+      name: Local Instagram App
+      redirect_uris:
+        - http://localhost:3000/api/auth/callback/instagram
+  users:
+    - username: instagramapitestuser
+      name: Instagram API Test User
+      biography: Local test profile
+      account_type: BUSINESS
+  media:
+    - username: instagramapitestuser
+      caption: Hello from the local Instagram emulator. #emulation
+      media_type: IMAGE
+      media_product_type: FEED
+      media_url: https://example.com/image.jpg
+  hashtags:
+    - name: emulation

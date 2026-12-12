@@ -45,6 +45,7 @@ const SERVICE_NAME_LIST = [
   "webauthn",
   "shopify",
   "threads",
+  "instagram",
 ] as const;
 export type ServiceName = (typeof SERVICE_NAME_LIST)[number];
 export const SERVICE_NAMES: readonly ServiceName[] = SERVICE_NAME_LIST;
@@ -819,6 +820,66 @@ export const SERVICE_REGISTRY: Record<ServiceName, ServiceEntry> = {
           },
         ],
         locations: [{ name: "Ho Chi Minh City", address: "Ho Chi Minh City, Vietnam", latitude: 10.8231, longitude: 106.6297 }],
+      },
+    },
+  },
+  instagram: {
+    label: "Instagram Platform emulator",
+    endpoints:
+      "Business Login OAuth and tokens, professional profiles, media, publishing containers, resumable uploads, comments, hashtags, business discovery, mentions, insights, webhooks, quotas, inspector",
+    async load() {
+      const mod = await import("@emulators/instagram");
+      return { plugin: mod.instagramPlugin, seedFromConfig: mod.seedFromConfig };
+    },
+    defaultFallback(cfg) {
+      const firstUsername = (cfg?.users as Array<{ username?: string }> | undefined)?.[0]?.username ?? "instagramapitestuser";
+      return {
+        login: firstUsername,
+        id: 1,
+        scopes: [
+          "instagram_business_basic",
+          "instagram_business_content_publish",
+          "instagram_business_manage_comments",
+          "instagram_business_manage_messages",
+          "instagram_business_manage_insights",
+          "instagram_basic",
+          "instagram_content_publish",
+          "instagram_manage_comments",
+          "instagram_manage_insights",
+          "instagram_manage_messages",
+          "pages_show_list",
+          "pages_read_engagement",
+        ],
+      };
+    },
+    initConfig: {
+      instagram: {
+        oauth_clients: [
+          {
+            client_id: "instagram-local-app",
+            client_secret: "instagram-local-secret",
+            name: "Local Instagram App",
+            redirect_uris: ["http://localhost:3000/api/auth/callback/instagram"],
+          },
+        ],
+        users: [
+          {
+            username: "instagramapitestuser",
+            name: "Instagram API Test User",
+            biography: "Local test profile",
+            account_type: "BUSINESS",
+          },
+        ],
+        media: [
+          {
+            username: "instagramapitestuser",
+            caption: "Hello from the local Instagram emulator. #emulation",
+            media_type: "IMAGE",
+            media_product_type: "FEED",
+            media_url: "https://example.com/image.jpg",
+          },
+        ],
+        hashtags: [{ name: "emulation" }],
       },
     },
   },
