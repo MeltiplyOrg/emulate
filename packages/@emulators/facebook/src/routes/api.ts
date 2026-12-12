@@ -1220,6 +1220,8 @@ function serializeAccounts(
         name: page.name,
         username: page.username,
         picture: { data: { height: 50, is_silhouette: false, url: page.picture_url, width: 50 } },
+        fan_count: page.fan_count,
+        followers_count: page.followers_count,
         id: page.page_id,
         ...(page.instagram_business_account
           ? { instagram_business_account: { id: page.instagram_business_account.instagram_id } }
