@@ -44,6 +44,7 @@ const SERVICE_NAME_LIST = [
   "expo",
   "webauthn",
   "shopify",
+  "threads",
 ] as const;
 export type ServiceName = (typeof SERVICE_NAME_LIST)[number];
 export const SERVICE_NAMES: readonly ServiceName[] = SERVICE_NAME_LIST;
@@ -762,6 +763,62 @@ export const SERVICE_REGISTRY: Record<ServiceName, ServiceEntry> = {
         ],
         discounts: [{ code: "SAVE10", kind: "PERCENTAGE", value: 10 }],
         storefront_tokens: [{ token: "shptka_emulate_public", kind: "sf_public" }],
+      },
+    },
+  },
+
+  threads: {
+    label: "Threads API emulator",
+    endpoints:
+      "OAuth authorization and tokens, profiles, posts, publishing containers, replies, mentions, ghost posts, deletion, keyword and location search, insights, webhooks, oEmbed, quotas, inspector",
+    async load() {
+      const mod = await import("@emulators/threads");
+      return { plugin: mod.threadsPlugin, seedFromConfig: mod.seedFromConfig };
+    },
+    defaultFallback(cfg) {
+      const firstUsername = (cfg?.users as Array<{ username?: string }> | undefined)?.[0]?.username ?? "threadsapitestuser";
+      return {
+        login: firstUsername,
+        id: 1,
+        scopes: [
+          "threads_basic",
+          "threads_content_publish",
+          "threads_manage_replies",
+          "threads_read_replies",
+          "threads_manage_insights",
+          "threads_keyword_search",
+          "threads_delete",
+          "threads_profile_discovery",
+          "threads_location_search",
+          "threads_manage_mentions",
+        ],
+      };
+    },
+    initConfig: {
+      threads: {
+        oauth_clients: [
+          {
+            client_id: "threads-local-app",
+            client_secret: "threads-local-secret",
+            name: "Local Threads App",
+            redirect_uris: ["http://localhost:3000/api/auth/callback/threads"],
+          },
+        ],
+        users: [
+          {
+            username: "threadsapitestuser",
+            name: "Threads API Test User",
+            biography: "Local test profile",
+          },
+        ],
+        posts: [
+          {
+            username: "threadsapitestuser",
+            text: "Hello from the local Threads emulator.",
+            timestamp: "2026-01-01T12:00:00.000Z",
+          },
+        ],
+        locations: [{ name: "Ho Chi Minh City", address: "Ho Chi Minh City, Vietnam", latitude: 10.8231, longitude: 106.6297 }],
       },
     },
   },

@@ -37,6 +37,7 @@ All services listen on IPv4 loopback (`127.0.0.1`) by default. No config file ne
 - **Expo** on `http://localhost:4015`
 - **WebAuthn** on `http://localhost:4016`
 - **Shopify** on `http://localhost:4017`
+- **Threads** on `http://localhost:4018`
 
 Stripe webhooks configured with a secret include a `Stripe-Signature` header signed over the timestamp and raw request body.
 
@@ -270,7 +271,7 @@ afterAll(() => Promise.all([github.close(), vercel.close()]))
 
 | Option | Default | Description |
 |--------|---------|-------------|
-| `service` | *(required)* | Service name: `'vercel'`, `'github'`, `'google'`, `'slack'`, `'apple'`, `'microsoft'`, `'okta'`, `'aws'`, `'resend'`, `'stripe'`, `'mongoatlas'`, `'clerk'`, `'linear'`, `'twilio'`, `'ai'`, or `'webauthn'` |
+| `service` | *(required)* | Service name: `'vercel'`, `'github'`, `'google'`, `'slack'`, `'apple'`, `'microsoft'`, `'okta'`, `'aws'`, `'resend'`, `'stripe'`, `'mongoatlas'`, `'clerk'`, `'linear'`, `'twilio'`, `'ai'`, `'expo'`, `'webauthn'`, `'shopify'`, or `'threads'` |
 | `port` | `4000` | Port for the HTTP server |
 | `hostname` | `127.0.0.1` | Listening address for built-in and custom emulators |
 | `seed` | none | Inline seed data (same shape as YAML config) |
@@ -1624,6 +1625,82 @@ Official clients built on `@shopify/graphql-client` (`@shopify/storefront-api-cl
 ### Auth
 
 Supports tokenless requests, public tokens (`X-Shopify-Storefront-Access-Token`), and private delegate tokens (`Shopify-Storefront-Private-Token` plus optional `Shopify-Storefront-Buyer-IP`). Default mode accepts tokenless requests and any non-empty token while rejecting known seeded tokens sent in the wrong header (for example, a private token in the public header). Set `shopify.strict_tokens: true`, `shopify.strict_scopes: true`, or `shopify.strict_coverage: true` in seed config for strict validation. With `strict_scopes`, tokenless requests and unknown tokens carry no scopes instead of inheriting every scope. Default seeded tokens are `shptka_emulate_public` and `shptka_emulate_private`.
+
+## Threads API
+
+Stateful Threads API emulation with local OAuth, app-scoped users, publishing containers, posts, replies, mentions, ghost posts, deletion, search, insights, webhooks, oEmbed, and rolling quota accounting. API routes are available at the root and under `/v1.0`, matching the `graph.threads.com` API shape.
+
+### Start
+
+```bash
+# Threads only (defaults to http://localhost:4000)
+npx emulate --service threads
+```
+
+When all services are started together, Threads listens on `http://localhost:4018`.
+
+### OAuth
+
+The seeded client is `threads-local-app` with secret `threads-local-secret` and callback `http://localhost:3000/api/auth/callback/threads`. The authorization page at `GET /oauth/authorize` validates the client, redirect URI, response type, and Threads scopes, then redirects with a single-use code and the trailing `#_` fragment used by Threads. Cancellation redirects with `error=access_denied`, `error_reason=user_denied`, and the documented error description.
+
+`POST /oauth/access_token` exchanges authorization codes and client credentials. `GET /access_token` with `grant_type=th_exchange_token` exchanges a short-lived token for a 60-day token. `GET /refresh_access_token` with `grant_type=th_refresh_token` refreshes an eligible long-lived token. `GET /debug_token` returns app, user, scope, and expiry metadata in the documented `data` object.
+
+Unknown nonempty bearer tokens are accepted as the seeded fallback user by default. Set `threads.strict_scopes: true` to reject tokens the emulator did not issue and to enforce expiry, revocation, and scopes.
+
+### Endpoints
+
+- `GET /me` and `GET /{threads-user-id}` - profile reads with field selection
+- `GET /{threads-user-id}/threads` - owned posts with time filters, limits, and cursor pagination
+- `POST /{threads-user-id}/threads` - text, image, video, and carousel container creation
+- `GET /{container-id}` - container status and error state
+- `POST /{threads-user-id}/threads_publish` - container publication, idempotent for an already published container
+- `GET /{media-id}` - media object reads
+- `GET /{threads-user-id}/replies`, `GET /{media-id}/replies`, and `GET /{media-id}/conversation` - reply retrieval
+- `POST /{media-id}/manage_reply` and `POST /{media-id}/manage_pending_reply` - reply management
+- `GET /{threads-user-id}/mentions` - public mentions
+- `GET /{threads-user-id}/ghost_posts` - active and archived ghost posts
+- `POST /{media-id}/repost` - repost facade creation
+- `DELETE /{media-id}` - deletion with `success` and `deleted_id`
+- `GET /keyword_search` and `GET /location_search` - public search
+- `GET /profile_lookup` and `GET /profile_posts` - public profile discovery
+- `GET /{media-id}/insights` and `GET /{threads-user-id}/threads_insights` - metric responses
+- `GET /oembed` - embed HTML and provider metadata
+- `GET /{threads-user-id}/threads_publishing_limit` - rolling post, reply, delete, and location-search quota usage
+
+Publishing validates required media URLs, the 500 UTF-8 byte text limit, topic tags, reply controls, locations, ghost-post constraints, two to twenty carousel children, carousel-item ownership and reuse, boolean spellings, alt-text length, country-code syntax, and attachment object shapes. Containers follow the documented `EXPIRED`, `ERROR`, `FINISHED`, `IN_PROGRESS`, and `PUBLISHED` statuses. Set `publish_processing_ms` in seed config to test processing delays.
+
+Errors use Meta Graph-style envelopes with `error.message`, `error.type`, `error.code`, optional subcodes and user messages, and `fbtrace_id`. Field lists support comma-separated fields and nested field syntax.
+
+### Seed config
+
+```yaml
+threads:
+  strict_scopes: false
+  publish_processing_ms: 0
+  oauth_clients:
+    - client_id: threads-local-app
+      client_secret: threads-local-secret
+      name: Local Threads App
+      redirect_uris:
+        - http://localhost:3000/api/auth/callback/threads
+  users:
+    - username: threadsapitestuser
+      name: Threads API Test User
+      biography: Local test profile
+  posts:
+    - username: threadsapitestuser
+      text: Hello from the local Threads emulator.
+      timestamp: 2026-01-01T12:00:00.000Z
+  locations:
+    - name: Ho Chi Minh City
+      address: Ho Chi Minh City, Vietnam
+      latitude: 10.8231
+      longitude: 106.6297
+```
+
+### Control and inspection
+
+`GET /_threads` opens the inspector. `GET /_threads/media`, `GET /_threads/oauth`, `GET /_threads/webhooks`, `GET /_threads/state`, and `GET /_threads/webhook-deliveries` expose local state with secrets redacted. `POST /_threads/reset` restores the configured seed and clears tokens, quota events, and runtime objects.
 
 ## Apple Sign In
 

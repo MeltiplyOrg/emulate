@@ -462,3 +462,26 @@ shopify:
   storefront_tokens:
     - token: shptka_emulate_public
       kind: sf_public
+
+threads:
+  strict_scopes: false
+  publish_processing_ms: 0
+  oauth_clients:
+    - client_id: threads-local-app
+      client_secret: threads-local-secret
+      name: Local Threads App
+      redirect_uris:
+        - http://localhost:3000/api/auth/callback/threads
+  users:
+    - username: threadsapitestuser
+      name: Threads API Test User
+      biography: Local test profile
+  posts:
+    - username: threadsapitestuser
+      text: Hello from the local Threads emulator.
+      timestamp: 2026-01-01T12:00:00.000Z
+  locations:
+    - name: Ho Chi Minh City
+      address: Ho Chi Minh City, Vietnam
+      latitude: 10.8231
+      longitude: 106.6297

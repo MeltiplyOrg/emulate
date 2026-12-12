@@ -13,6 +13,7 @@ import { resend } from "./resend";
 import { shopify } from "./shopify";
 import { slack } from "./slack";
 import { stripe } from "./stripe";
+import { threads } from "./threads";
 import { twilio } from "./twilio";
 import { vercel } from "./vercel";
 import { webauthn } from "./webauthn";
@@ -37,6 +38,7 @@ export const consoleServices: ConsoleService[] = [
   shopify,
   slack,
   stripe,
+  threads,
   twilio,
   vercel,
   webauthn,
