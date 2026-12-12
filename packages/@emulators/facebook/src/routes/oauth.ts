@@ -176,12 +176,12 @@ async function authorizeCallback(c: Context, ctx: FacebookRouteContext): Promise
     error_description: "Permissions error.",
   };
   if (state) cancelValues.state = state;
+  const validationError = clientValidationError(ctx.store, String(params.client_id ?? ""), redirectUri);
+  if (validationError) return authErrorPage(c, validationError);
   if (params.cancel === "1" || params.cancel === "true") {
     return c.redirect(authorizationResponseUrl(redirectUri, cancelValues, "query"), 302);
   }
 
-  const validationError = clientValidationError(ctx.store, String(params.client_id ?? ""), redirectUri);
-  if (validationError) return authErrorPage(c, validationError);
   const responseType = parseResponseType(typeof params.response_type === "string" ? params.response_type : "code");
   if (!responseType) return authErrorPage(c, "Unsupported response_type.");
   const user = getFacebookStore(ctx.store).users.findOneBy("facebook_id", String(params.user_id ?? ""));

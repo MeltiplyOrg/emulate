@@ -135,6 +135,8 @@ async function authorizeCallback(c: Context, ctx: YouTubeRouteContext): Promise<
   const params = await readParams(c);
   const redirectUri = String(params.redirect_uri ?? "");
   const state = typeof params.state === "string" ? params.state : undefined;
+  const invalid = validateClient(ctx.store, String(params.client_id ?? ""), redirectUri);
+  if (invalid) return authErrorPage(c, invalid);
   if (params.cancel === "1" || params.cancel === "true") {
     return c.redirect(
       redirectWith(redirectUri, {
@@ -145,8 +147,6 @@ async function authorizeCallback(c: Context, ctx: YouTubeRouteContext): Promise<
       302,
     );
   }
-  const invalid = validateClient(ctx.store, String(params.client_id ?? ""), redirectUri);
-  if (invalid) return authErrorPage(c, invalid);
   const user = getYouTubeStore(ctx.store).users.findOneBy("email", String(params.email ?? ""));
   if (!user) return authErrorPage(c, "Choose a valid YouTube user.");
   const scopes = splitScopes(String(params.scope ?? YOUTUBE_SCOPES.readonly));

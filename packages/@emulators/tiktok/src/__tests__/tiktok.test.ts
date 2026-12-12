@@ -125,6 +125,17 @@ describe("TikTok OAuth and user info", () => {
     expect(invalid.status).toBe(400);
     expect(await invalid.text()).toContain("Redirect URI");
 
+    const denied = await server.app.request(
+      `${base}/v2/auth/authorize/callback/`,
+      form({
+        client_key: clientKey,
+        redirect_uri: "http://evil.example/callback",
+        response_type: "code",
+        cancel: "1",
+      }),
+    );
+    expect(denied.status).toBe(400);
+
     const { server: pkceServer, code } = await completeAuthorize("user.info.basic", true);
     const missingVerifier = await exchange(pkceServer, code, "wrong");
     expect(missingVerifier.response.status).toBe(400);

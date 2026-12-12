@@ -197,6 +197,17 @@ describe("YouTube OAuth and error envelopes", () => {
     );
     expect(invalid.status).toBe(400);
     expect(await invalid.text()).toContain("Redirect URI");
+
+    const denied = await server.app.request(
+      `${base}/o/oauth2/v2/auth/callback`,
+      form({
+        client_id: clientId,
+        redirect_uri: "http://evil.example/callback",
+        response_type: "code",
+        cancel: "1",
+      }),
+    );
+    expect(denied.status).toBe(400);
   });
 
   it("returns Google-shaped errors for missing part and invalid selector combinations", async () => {
