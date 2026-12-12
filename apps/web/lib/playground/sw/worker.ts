@@ -18,6 +18,7 @@ import * as clerk from "@emulators/clerk";
 import * as expo from "@emulators/expo";
 import * as github from "@emulators/github";
 import * as google from "@emulators/google";
+import * as instagram from "@emulators/instagram";
 import * as linear from "@emulators/linear";
 import * as microsoft from "@emulators/microsoft";
 import * as mongoatlas from "@emulators/mongoatlas";
@@ -66,6 +67,7 @@ const emulators: Record<string, AdapterEmulatorModule> = {
   expo,
   github,
   google,
+  instagram,
   linear,
   microsoft,
   mongoatlas,

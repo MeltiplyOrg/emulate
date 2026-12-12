@@ -5,6 +5,7 @@ import { clerk } from "./clerk";
 import { expo } from "./expo";
 import { github } from "./github";
 import { google } from "./google";
+import { instagram } from "./instagram";
 import { linear } from "./linear";
 import { microsoft } from "./microsoft";
 import { mongoatlas } from "./mongoatlas";
@@ -30,6 +31,7 @@ export const consoleServices: ConsoleService[] = [
   expo,
   github,
   google,
+  instagram,
   linear,
   microsoft,
   mongoatlas,

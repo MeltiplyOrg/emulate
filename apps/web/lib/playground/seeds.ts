@@ -36,6 +36,24 @@ export const fallbackUsers: Record<string, AuthFallback> = {
       "threads_manage_mentions",
     ],
   },
+  instagram: {
+    login: "instagramapitestuser",
+    id: 1,
+    scopes: [
+      "instagram_business_basic",
+      "instagram_business_content_publish",
+      "instagram_business_manage_comments",
+      "instagram_business_manage_messages",
+      "instagram_business_manage_insights",
+      "instagram_basic",
+      "instagram_content_publish",
+      "instagram_manage_comments",
+      "instagram_manage_insights",
+      "instagram_manage_messages",
+      "pages_show_list",
+      "pages_read_engagement",
+    ],
+  },
   twilio: { login: "AC00000000000000000000000000000000", id: 1, scopes: [] },
   vercel: { login: "admin", id: 1, scopes: [] },
 };
@@ -442,6 +460,68 @@ export const seeds: Record<string, Record<string, unknown> | undefined> = {
         longitude: 106.6297,
       },
     ],
+  },
+  instagram: {
+    oauth_clients: [
+      {
+        client_id: "emu_instagram_client_id",
+        client_secret: "emu_instagram_client_secret",
+        name: "emulate playground",
+        redirect_uris: [signInFlow, `${origin}/playground/flows/oauth-sign-in`],
+      },
+    ],
+    users: [
+      {
+        id: "17841405309211844",
+        username: "instagramapitestuser",
+        name: "Instagram API Test User",
+        biography: "Playground Instagram profile",
+        account_type: "BUSINESS",
+      },
+      {
+        id: "17841400000000002",
+        username: "meta",
+        name: "Meta",
+        biography: "The official Meta profile.",
+        account_type: "BUSINESS",
+        followers_count: 14000000,
+      },
+    ],
+    media: [
+      {
+        id: "17920238422030506",
+        username: "instagramapitestuser",
+        caption: "Hello from the Instagram playground. #emulation",
+        media_type: "IMAGE",
+        media_product_type: "FEED",
+        media_url: "https://example.com/playground-image.jpg",
+        timestamp: "2026-01-01T12:00:00.000Z",
+        like_count: 12,
+        tagged_usernames: ["instagramapitestuser"],
+        mentioned_usernames: ["instagramapitestuser"],
+      },
+      {
+        id: "17920200000000002",
+        username: "meta",
+        caption: "Connect with what you love to make things happen. #emulation",
+        media_type: "VIDEO",
+        media_product_type: "REELS",
+        media_url: "https://example.com/meta-reel.mp4",
+        thumbnail_url: "https://example.com/meta-reel.jpg",
+        timestamp: "2026-01-01T13:00:00.000Z",
+        like_count: 240,
+      },
+    ],
+    comments: [
+      {
+        media_id: "17920238422030506",
+        username: "meta",
+        author_instagram_id: "17841400000000002",
+        text: "Playground comment support is working.",
+        timestamp: "2026-01-01T12:30:00.000Z",
+      },
+    ],
+    hashtags: [{ name: "emulation" }],
   },
   twilio: {
     conversations: {

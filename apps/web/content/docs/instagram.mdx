@@ -1,0 +1,123 @@
+---
+title: "Instagram Platform API"
+navTitle: "Instagram"
+---
+
+Instagram Platform emulation with local Business Login OAuth, professional accounts, media reading, publishing containers, resumable upload sessions, comments, hashtags, business discovery, mentions, deterministic insights, webhooks, and rolling publishing quotas. No request leaves the machine.
+
+## Start
+
+```bash
+# Instagram only (starts on http://localhost:4000)
+npx emulate --service instagram
+
+# Instagram on its zero-config port
+npx emulate --service instagram --port 4019
+```
+
+When all services are started together, Instagram listens on `http://localhost:4019`. API routes are available at the root and under Graph API version prefixes such as `/v27.0`.
+
+## URL mapping
+
+| Real Instagram Platform URL | Emulator URL |
+| --- | --- |
+| `https://www.instagram.com/oauth/authorize` | `$INSTAGRAM_EMULATOR_URL/oauth/authorize` |
+| `https://api.instagram.com/oauth/access_token` | `$INSTAGRAM_EMULATOR_URL/oauth/access_token` |
+| `https://graph.instagram.com/v27.0/me` | `$INSTAGRAM_EMULATOR_URL/v27.0/me` |
+| `https://graph.facebook.com/v27.0/{ig-user-id}/media` | `$INSTAGRAM_EMULATOR_URL/v27.0/{ig-user-id}/media` |
+| `https://rupload.facebook.com/ig-api-upload/v27.0/{container-id}` | `$INSTAGRAM_EMULATOR_URL/ig-api-upload/v27.0/{container-id}` |
+
+## OAuth
+
+The seeded client is `instagram-local-app` with secret `instagram-local-secret` and callback `http://localhost:3000/api/auth/callback/instagram`.
+
+The authorization flow works like the Instagram Business Login window:
+
+1. Open `/oauth/authorize` with `client_id`, `redirect_uri`, `scope`, and `response_type=code`.
+2. Choose a seeded professional account. The emulator redirects with `code`, optional `state`, and the trailing `#_` fragment used by Instagram.
+3. Exchange the code with form POST `/oauth/access_token` using `client_id`, `client_secret`, `grant_type=authorization_code`, `redirect_uri`, and `code`.
+4. Exchange the short-lived token with GET `/access_token?grant_type=ig_exchange_token&client_secret=<SECRET>&access_token=<TOKEN>`.
+5. Refresh an eligible long-lived token with GET `/refresh_access_token?grant_type=ig_refresh_token&access_token=<TOKEN>`.
+
+The initial exchange returns the documented `data` array containing `access_token`, string `user_id`, and comma-separated `permissions`. Cancellation redirects with `error=access_denied`, `error_reason=user_denied`, and the documented error description. Codes are single use and expire after one hour. Short-lived tokens expire after one hour. Long-lived tokens expire after 60 days and become refreshable after 24 hours.
+
+The emulator accepts both Instagram Login scopes such as `instagram_business_basic` and Facebook or Unified Login scopes such as `instagram_basic`. Unknown nonempty bearer tokens are accepted as the seeded fallback user by default. Set `instagram.strict_scopes: true` to reject tokens the emulator did not issue and to enforce expiry and scopes.
+
+## API coverage
+
+| Area | Routes and behavior |
+| --- | --- |
+| Professional accounts | `GET /me` and `GET /{ig-user-id}` with field selection |
+| Media reading | `GET /{ig-user-id}/media`, `GET /{ig-media-id}`, stories, tags, mentions, collaborative media, children, cursors, and time filters |
+| Publishing | `POST /{ig-user-id}/media`, `GET /{ig-container-id}`, `POST /{ig-user-id}/media_publish` |
+| Resumable upload | `POST /ig-api-upload/v27.0/{container-id}` with `OAuth` authorization, `offset`, `file_size`, binary data, or `file_url` |
+| Comments | `GET` and `POST /{ig-media-id}/comments`, `/replies`, hide and unhide, delete, and comment-enabled control |
+| Hashtags | `GET /ig_hashtag_search`, `/top_media`, `/recent_media`, and `/recently_searched_hashtags` |
+| Discovery | `GET /{ig-user-id}/business_discovery` for seeded professional accounts |
+| Insights | `GET /{ig-media-id}/insights` and `GET /{ig-user-id}/insights` with deterministic local metrics |
+| Quotas | `GET /{ig-user-id}/content_publishing_limit` tracks API publishing in a rolling 24 hour period |
+
+### Publishing behavior
+
+Publishing supports image, video, reel, story, and carousel containers. It validates JPEG image URLs, mutually exclusive media URLs, the 2200 character caption limit, story caption restrictions, resumable-upload conflicts, carousel-item ownership and reuse, two to twenty carousel children, and the rule that reels cannot appear in carousels.
+
+Containers follow the documented `EXPIRED`, `ERROR`, `FINISHED`, `IN_PROGRESS`, and `PUBLISHED` statuses. Containers expire after 24 hours. Set `publish_processing_ms` in seed config to keep new hosted containers in `IN_PROGRESS` briefly. Each account can create 400 containers and publish 50 API posts in a rolling 24 hour period.
+
+Resumable creation with `upload_type=resumable` returns both `id` and `uri`. The upload endpoint tracks byte offsets and file sizes, reports offset mismatches with the documented `debug_info` envelope, and prevents publishing until the upload is complete.
+
+## Response behavior
+
+Errors use Meta Graph-style envelopes with `error.message`, `error.type`, `error.code`, optional `error_subcode`, optional user-facing messages, and `fbtrace_id`. Missing tokens, invalid fields, permissions, missing objects, validation failures, and rate limits return distinct local errors in that shape.
+
+Field lists support comma-separated fields and nested field syntax. Numeric ids are serialized as strings in API objects. Pagination uses opaque cursors with `paging.cursors` and generated `next` and `previous` URLs. Media objects omit `media_url` when seeded with `media_url_omitted`, matching the documented copyright and reel-download omission behavior.
+
+## Seed config
+
+```yaml
+instagram:
+  strict_scopes: false
+  publish_processing_ms: 0
+  oauth_clients:
+    - client_id: instagram-local-app
+      client_secret: instagram-local-secret
+      name: Local Instagram App
+      redirect_uris:
+        - http://localhost:3000/api/auth/callback/instagram
+  users:
+    - username: instagramapitestuser
+      name: Instagram API Test User
+      biography: Local test profile
+      account_type: BUSINESS
+  media:
+    - username: instagramapitestuser
+      caption: Hello from the local Instagram emulator. #emulation
+      media_type: IMAGE
+      media_product_type: FEED
+      media_url: https://example.com/image.jpg
+  comments:
+    - username: meta
+      media_shortcode: localimage
+      text: Local comment support is working.
+  hashtags:
+    - name: emulation
+```
+
+Seeded media can set caption, media type and product type, media and thumbnail URLs, timestamp, shortcode, permalink, engagement counters, comment settings, alt text, carousel children, location, tagged and mentioned users, collaborators, audio name, and media-url omission. Numeric external ids can be supplied, but the emulator normally allocates Instagram-style numeric id strings without JavaScript integer precision loss.
+
+## Webhooks
+
+Seed `instagram.webhooks` with callback URL, events, secret, and active state. Comment creation dispatches Instagram-shaped `comments` webhook payloads through the shared emulator webhook dispatcher. Inspect configured subscriptions and deliveries in the control UI.
+
+## Control and inspection
+
+- `GET /_instagram` opens the Instagram inspector.
+- `GET /_instagram/media` inspects media, containers, and comments.
+- `GET /_instagram/oauth` inspects OAuth clients, codes, and redacted token metadata.
+- `GET /_instagram/webhooks` inspects webhook configuration.
+- `GET /_instagram/state` returns redacted JSON state.
+- `GET /_instagram/webhook-deliveries` returns delivery records.
+- `POST /_instagram/reset` restores the configured seed and clears tokens, containers, comments, runtime media, and hashtag-search events.
+
+## Limits
+
+The emulator does not download or transcode media, validate image dimensions or video codecs, contact Instagram, enforce real app-review or Page task relationships, or replicate Meta account-review behavior. Media URLs are validated syntactically but are not fetched. Metrics are deterministic local counters rather than measurements of real distribution. Messaging API conversations and messages, live video, shopping product-tag eligibility checks, ads boosting, and real copyright scanning are not currently emulated.

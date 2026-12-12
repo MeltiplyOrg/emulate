@@ -188,6 +188,15 @@ Threads API coverage:
   Inspect media, OAuth state, webhooks, and redacted state at /_threads; reset with POST /_threads/reset.
   Docs: https://emulate.dev/docs/threads
 
+Instagram Platform coverage:
+  Serves Business Login authorization, data-array code exchange, long-lived token exchange and refresh,
+  professional profiles, media reading, publishing containers, resumable upload sessions, comments, hashtags,
+  business discovery, mentions, deterministic insights, webhooks, and rolling publishing quotas.
+  Containers validate media URLs, captions, stories, carousel structure, ownership, expiry, and upload completion.
+  Unknown bearer tokens are permissive by default; set instagram.strict_scopes to enforce issued tokens and scopes.
+  Inspect media, OAuth state, webhooks, and redacted state at /_instagram; reset with POST /_instagram/reset.
+  Docs: https://emulate.dev/docs/instagram
+
 Microsoft OAuth coverage:
   Refresh tokens are bound to the issuing client and require its client_id and client_secret, or client_secret_basic.
   Legacy refresh records without a stored client binding remain supported.

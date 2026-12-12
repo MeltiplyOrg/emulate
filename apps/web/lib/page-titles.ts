@@ -23,6 +23,7 @@ export const PAGE_TITLES: Record<string, string> = {
   webauthn: "WebAuthn",
   shopify: "Shopify Storefront API",
   threads: "Threads API",
+  instagram: "Instagram Platform API",
   authentication: "Authentication",
   architecture: "Architecture",
 };
