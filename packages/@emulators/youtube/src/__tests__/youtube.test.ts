@@ -431,6 +431,23 @@ describe("YouTube channels and videos", () => {
     expect((await json(after)).items).toEqual([]);
   });
 
+  it("honors forwarded upload hosts for IPv6 loopback base URLs", async () => {
+    const server = createServer(youtubePlugin, { baseUrl: "http://[::1]:4022" });
+    youtubePlugin.seed?.(server.store, "http://[::1]:4022");
+    const init = await server.app.request(`${base}/upload/youtube/v3/videos?uploadType=resumable&part=snippet`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+        "X-Forwarded-Host": "youtube.googleapis.com",
+        "X-Forwarded-Proto": "https",
+      },
+      body: JSON.stringify({ snippet: { title: "IPv6 proxied upload" } }),
+    });
+    expect(init.status).toBe(200);
+    expect(init.headers.get("location")).toContain("https://youtube.googleapis.com/upload/youtube/v3/videos/");
+  });
+
   it("uses a configured public base URL when a proxy rewrites the backend host", async () => {
     const publicBase = "https://youtube.googleapis.com";
     const server = createServer(youtubePlugin, { baseUrl: publicBase });
