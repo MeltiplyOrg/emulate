@@ -24,7 +24,10 @@ function youtubeState(store: Store) {
     channel_sections: ys.channelSections.all(),
     oauth_clients: ys.oauthClients.all().map((client) => ({ ...client, client_secret: "[redacted]" })),
     api_keys: ys.apiKeys.all().map((key) => ({ ...key, key: `${key.key.slice(0, 8)}...` })),
-    upload_sessions: ys.uploadSessions.all(),
+    upload_sessions: ys.uploadSessions.all().map((session) => ({
+      ...session,
+      session_id: `${session.session_id.slice(0, 12)}...`,
+    })),
     oauth: {
       access_tokens: [...getAccessTokens(store).entries()].map(([token, record]) => ({
         token_prefix: `${token.slice(0, 16)}...`,
