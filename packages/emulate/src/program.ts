@@ -197,6 +197,16 @@ Instagram Platform coverage:
   Inspect media, OAuth state, webhooks, and redacted state at /_instagram; reset with POST /_instagram/reset.
   Docs: https://emulate.dev/docs/instagram
 
+Facebook Graph API coverage:
+  Serves the Login dialog, code and fragment response types, user, Page, and app tokens, client-code redemption,
+  debug_token, public-profile and Page reads, Page publishing, photos, videos, comments, mention replies,
+  likes, settings, roles, ratings, blocking, deterministic insights, Page search, and feed webhooks.
+  Post creation validates duplicate consecutive posts, scheduled publish windows, URLs, ownership, Page tasks,
+  and app-created-post mutation rules. Comments use deterministic Page-scoped user IDs.
+  Unknown bearer tokens are permissive by default; set facebook.strict_scopes to enforce issued tokens and scopes.
+  Inspect Graph objects, OAuth state, webhooks, and redacted state at /_facebook; reset with POST /_facebook/reset.
+  Docs: https://emulate.dev/docs/facebook
+
 Microsoft OAuth coverage:
   Refresh tokens are bound to the issuing client and require its client_id and client_secret, or client_secret_basic.
   Legacy refresh records without a stored client binding remain supported.

@@ -24,6 +24,7 @@ export const PAGE_TITLES: Record<string, string> = {
   shopify: "Shopify Storefront API",
   threads: "Threads API",
   instagram: "Instagram Platform API",
+  facebook: "Facebook Graph API",
   authentication: "Authentication",
   architecture: "Architecture",
 };
