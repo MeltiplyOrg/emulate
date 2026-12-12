@@ -94,14 +94,23 @@ function workerControlsPage(): Promise<void> {
   return workerReady;
 }
 
+function emulatorUrl(mount: string, path: string): string {
+  if (/^https?:\/\//i.test(path)) {
+    const url = new URL(path);
+    if (url.origin === window.location.origin && (url.pathname === mount || url.pathname.startsWith(`${mount}/`)))
+      return `${url.pathname}${url.search}`;
+  }
+  return mount + path;
+}
+
 async function create(name: string): Promise<Emulator> {
   await workerControlsPage();
   const mount = `${EMULATOR_MOUNT}/${name}`;
   return {
     baseUrl: `${window.location.origin}${mount}`,
-    fetch: (path, init) => fetch(mount + path, init),
+    fetch: (path, init) => fetch(emulatorUrl(mount, path), init),
     async send({ method, path, headers, body }) {
-      const response = await fetch(mount + path, {
+      const response = await fetch(emulatorUrl(mount, path), {
         method,
         headers: { ...headers, [RAW_REDIRECT_HEADER]: "1" },
         body,
