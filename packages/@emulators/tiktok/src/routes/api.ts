@@ -616,7 +616,7 @@ async function researchVideoQuery(c: Context, ctx: TikTokRouteContext): Promise<
   const fs = getTikTokStore(ctx.store);
   const filtered = fs.videos
     .all()
-    .filter((video) => !video.deleted)
+    .filter((video) => !video.deleted && video.privacy_level === "PUBLIC_TO_EVERYONE")
     .filter((video) => {
       const date = new Date(video.create_time * 1000).toISOString().slice(0, 10).replace(/-/g, "");
       return date >= startDate && date <= endDate;
