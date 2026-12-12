@@ -39,6 +39,24 @@ function authenticate(
   return auth;
 }
 
+async function readBoundedBody(request: Request, maxBytes: number): Promise<Buffer | null> {
+  if (!request.body) return Buffer.alloc(0);
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value?.byteLength ?? 0;
+    if (size > maxBytes) {
+      await reader.cancel().catch(() => undefined);
+      return null;
+    }
+    if (value) chunks.push(value);
+  }
+  return Buffer.concat(chunks.map((chunk) => Buffer.from(chunk)));
+}
+
 function parseFields(c: Context, valid: Set<string>): string[] | Response {
   const raw = c.req.query("fields");
   if (!raw) return tiktokError(c, 400, "invalid_param", "The fields query parameter is required");
@@ -430,22 +448,24 @@ async function uploadChunk(c: Context, ctx: TikTokRouteContext): Promise<Respons
   const first = Number(match[1]);
   const last = Number(match[2]);
   const total = Number(match[3]);
-  const body = Buffer.from(await c.req.arrayBuffer());
-  const contentLength =
-    integerParam(c.req.header("Content-Length")) ?? integerParam(c.req.header("content-length")) ?? body.byteLength;
   if (total !== publish.video_size)
     return tiktokError(c, 400, "invalid_param", "Content-Range total does not match video_size");
-  if (body.byteLength !== contentLength || contentLength !== last - first + 1)
-    return tiktokError(c, 400, "invalid_param", "Uploaded body length does not match Content-Length and Content-Range");
   if (first !== publish.uploaded_bytes)
     return tiktokError(c, 409, "invalid_param", "Upload chunks must be sent in order");
   if (first < 0 || last < first || last >= total)
     return tiktokError(c, 400, "invalid_param", "Invalid Content-Range byte bounds");
+  const rangeLength = last - first + 1;
   const remaining = total - publish.uploaded_bytes;
   const expected = Math.min(publish.chunk_size || total, remaining);
-  if (contentLength !== expected && first + contentLength !== total) {
+  if (rangeLength !== expected && first + rangeLength !== total)
     return tiktokError(c, 400, "invalid_param", "Chunk length does not match the initialized chunk size");
-  }
+  const body = await readBoundedBody(c.req.raw, rangeLength);
+  if (!body)
+    return tiktokError(c, 400, "invalid_param", "Uploaded body length does not match Content-Length and Content-Range");
+  const declaredLength = integerParam(c.req.header("Content-Length")) ?? integerParam(c.req.header("content-length"));
+  const contentLength = declaredLength ?? body.byteLength;
+  if (body.byteLength !== contentLength || contentLength !== rangeLength)
+    return tiktokError(c, 400, "invalid_param", "Uploaded body length does not match Content-Length and Content-Range");
   let updated = fs.publishes.update(publish.id, { uploaded_bytes: publish.uploaded_bytes + contentLength });
   if (updated && updated.uploaded_bytes >= total) updated = finishPublish(ctx, updated);
   if (!updated) return tiktokError(c, 400, "invalid_publish_id", "Invalid publish_id");

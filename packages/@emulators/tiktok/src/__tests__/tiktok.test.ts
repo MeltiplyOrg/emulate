@@ -393,7 +393,6 @@ describe("TikTok content posting lifecycle", () => {
       headers: {
         Authorization: `Bearer ${token}`,
         "Content-Type": "video/mp4",
-        "Content-Length": String(secondChunk.byteLength),
         "Content-Range": `bytes ${firstChunk.byteLength}-${total - 1}/${total}`,
       },
       body: secondChunk,
