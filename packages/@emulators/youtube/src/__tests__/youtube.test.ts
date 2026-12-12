@@ -407,15 +407,22 @@ describe("YouTube channels and videos", () => {
     const init = await api(
       server,
       `/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status,paidProductPlacementDetails`,
-      jsonBody({
-        snippet: { title: "Resumable upload", description: "Created in chunks", categoryId: "22" },
-        status: { privacyStatus: "private", license: "youtube", embeddable: true, containsSyntheticMedia: false },
-        paidProductPlacementDetails: { hasPaidProductPlacement: true },
-      }),
+      {
+        ...jsonBody({
+          snippet: { title: "Resumable upload", description: "Created in chunks", categoryId: "22" },
+          status: { privacyStatus: "private", license: "youtube", embeddable: true, containsSyntheticMedia: false },
+          paidProductPlacementDetails: { hasPaidProductPlacement: true },
+        }),
+        headers: {
+          "Content-Type": "application/json",
+          "X-Forwarded-Host": "youtube.googleapis.com",
+          "X-Forwarded-Proto": "https",
+        },
+      },
     );
     expect(init.status).toBe(200);
     const uploadUrl = init.headers.get("location");
-    expect(uploadUrl).toContain("/upload/youtube/v3/videos/");
+    expect(uploadUrl).toContain("https://youtube.googleapis.com/upload/youtube/v3/videos/");
 
     const probe = await server.app.request(uploadUrl!, {
       method: "PUT",
