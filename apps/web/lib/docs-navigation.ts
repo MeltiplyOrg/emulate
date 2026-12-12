@@ -45,6 +45,7 @@ export const docsSections: NavSection[] = [
       { name: "Instagram Platform API", label: "Instagram", href: "/docs/instagram" },
       { name: "Facebook Graph API", label: "Facebook", href: "/docs/facebook" },
       { name: "TikTok Open API", label: "TikTok", href: "/docs/tiktok" },
+      { name: "YouTube Data API", label: "YouTube", href: "/docs/youtube" },
     ],
   },
   {

@@ -40,6 +40,7 @@ All services listen on IPv4 loopback (`127.0.0.1`) by default:
 | Instagram | 4019        |
 | Facebook  | 4020        |
 | TikTok    | 4021        |
+| YouTube   | 4022        |
 
 ## CLI
 
@@ -118,7 +119,7 @@ For GitHub App tests, inspect secret-free minted installation-token metadata at 
 
 | Option | Default | Description |
 |--------|---------|-------------|
-| `service` | *(required)* | `'vercel'`, `'github'`, `'google'`, `'slack'`, `'apple'`, `'microsoft'`, `'okta'`, `'aws'`, `'resend'`, `'stripe'`, `'mongoatlas'`, `'clerk'`, `'linear'`, `'twilio'`, `'ai'`, `'expo'`, `'webauthn'`, `'shopify'`, `'threads'`, `'instagram'`, `'facebook'`, or `'tiktok'` |
+| `service` | *(required)* | `'vercel'`, `'github'`, `'google'`, `'slack'`, `'apple'`, `'microsoft'`, `'okta'`, `'aws'`, `'resend'`, `'stripe'`, `'mongoatlas'`, `'clerk'`, `'linear'`, `'twilio'`, `'ai'`, `'expo'`, `'webauthn'`, `'shopify'`, `'threads'`, `'instagram'`, `'facebook'`, `'tiktok'`, or `'youtube'` |
 | `port` | `4000` | Port for the HTTP server |
 | `hostname` | `127.0.0.1` | Listening address for built-in and custom emulators |
 | `seed` | none | Inline seed data (same shape as YAML config) |
@@ -526,6 +527,29 @@ tiktok:
     - username: tiktokapitestuser
       title: Hello from the local TikTok emulator.
       video_description: Hello from the local TikTok emulator. #emulation
+
+youtube:
+  strict_scopes: false
+  oauth_clients:
+    - client_id: youtube-local-app.apps.googleusercontent.com
+      client_secret: youtube-local-secret
+      name: Local YouTube App
+      redirect_uris:
+        - http://localhost:3000/api/auth/callback/youtube
+  api_keys:
+    - key: youtube-local-api-key
+      name: Local API key
+  users:
+    - email: youtubeapitestuser@example.com
+      name: YouTube API Test User
+  channels:
+    - owner: youtubeapitestuser@example.com
+      title: Emulate Dev Channel
+      handle: emulatedev
+  videos:
+    - channel: Emulate Dev Channel
+      title: Hello from the local YouTube emulator.
+      description: A seeded video for local integration tests.
 
 webauthn:
   rp_id: localhost

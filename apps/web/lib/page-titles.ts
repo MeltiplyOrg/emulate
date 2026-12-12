@@ -26,6 +26,7 @@ export const PAGE_TITLES: Record<string, string> = {
   instagram: "Instagram Platform API",
   facebook: "Facebook Graph API",
   tiktok: "TikTok Open API",
+  youtube: "YouTube Data API",
   authentication: "Authentication",
   architecture: "Architecture",
 };

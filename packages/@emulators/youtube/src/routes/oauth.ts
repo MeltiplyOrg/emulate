@@ -1,0 +1,249 @@
+import type { Context, Hono, AppEnv, Store, TokenMap, WebhookDispatcher } from "@emulators/core";
+import {
+  constantTimeSecretEqual,
+  escapeHtml,
+  matchesRedirectUri,
+  renderCardPage,
+  renderErrorPage,
+  renderUserButton,
+} from "@emulators/core";
+import {
+  DEFAULT_YOUTUBE_SCOPES,
+  issueYouTubeToken,
+  normalizeScopes,
+  revokeYouTubeToken,
+  useYouTubeRefreshToken,
+  YOUTUBE_SCOPES,
+} from "../auth.js";
+import { oauthError, randomToken, readParams, sha256Base64Url } from "../helpers.js";
+import { getPendingCodes, getYouTubeStore } from "../store.js";
+
+export interface YouTubeRouteContext {
+  app: Hono<AppEnv>;
+  store: Store;
+  baseUrl: string;
+  webhooks: WebhookDispatcher;
+  tokenMap?: TokenMap;
+}
+
+function findClient(store: Store, clientId: string | undefined) {
+  return clientId ? getYouTubeStore(store).oauthClients.findOneBy("client_id", clientId) : undefined;
+}
+
+function validClientSecret(store: Store, clientId: string | undefined, clientSecret: string | undefined): boolean {
+  const client = findClient(store, clientId);
+  return Boolean(client && clientSecret && constantTimeSecretEqual(client.client_secret, clientSecret));
+}
+
+function splitScopes(value: string): string[] {
+  return [
+    ...new Set(
+      value
+        .split(/\s+/)
+        .map((scope) => scope.trim())
+        .filter(Boolean),
+    ),
+  ];
+}
+
+function authErrorPage(c: Context, message: string): Response {
+  return c.html(renderErrorPage("YouTube authorization error", message, "google"), 400);
+}
+
+function redirectWith(redirectUri: string, values: Record<string, string>): string {
+  const url = new URL(redirectUri);
+  for (const [key, value] of Object.entries(values)) url.searchParams.set(key, value);
+  return url.toString();
+}
+
+function validateClient(store: Store, clientId: string | undefined, redirectUri: string | undefined): string | null {
+  const client = findClient(store, clientId);
+  if (!client) return "Invalid client_id";
+  if (!redirectUri) return "Missing redirect_uri";
+  if (!matchesRedirectUri(redirectUri, client.redirect_uris))
+    return "Redirect URI does not match the registered callback";
+  return null;
+}
+
+async function authorize(c: Context, ctx: YouTubeRouteContext): Promise<Response> {
+  const url = new URL(c.req.url);
+  const clientId = url.searchParams.get("client_id") ?? undefined;
+  const redirectUri = url.searchParams.get("redirect_uri") ?? undefined;
+  const responseType = url.searchParams.get("response_type") ?? "code";
+  const state = url.searchParams.get("state") ?? undefined;
+  const scope = url.searchParams.get("scope") ?? YOUTUBE_SCOPES.readonly;
+  if (responseType !== "code") return authErrorPage(c, "YouTube OAuth requires response_type=code.");
+  const requestedScopes = normalizeScopes(splitScopes(scope));
+  const unsupportedScope = requestedScopes.find(
+    (requested) => !DEFAULT_YOUTUBE_SCOPES.includes(requested as (typeof DEFAULT_YOUTUBE_SCOPES)[number]),
+  );
+  if (unsupportedScope) return authErrorPage(c, `Unsupported scope: ${unsupportedScope}`);
+  if (!["online", "offline"].includes(url.searchParams.get("access_type") ?? "online"))
+    return authErrorPage(c, "access_type must be online or offline.");
+  const invalid = validateClient(ctx.store, clientId, redirectUri);
+  if (invalid) return authErrorPage(c, invalid);
+  const client = findClient(ctx.store, clientId)!;
+  const users = getYouTubeStore(ctx.store).users.all();
+  if (!users.length) return authErrorPage(c, "No YouTube users are seeded.");
+  const fields: Record<string, string> = {
+    client_id: clientId!,
+    redirect_uri: redirectUri!,
+    response_type: "code",
+    scope: requestedScopes.join(" "),
+    ...(state ? { state } : {}),
+  };
+  for (const key of [
+    "code_challenge",
+    "code_challenge_method",
+    "access_type",
+    "prompt",
+    "include_granted_scopes",
+    "login_hint",
+  ]) {
+    const value = url.searchParams.get(key);
+    if (value) fields[key] = value;
+  }
+  const origin = new URL(c.req.url).origin;
+  const buttons = users
+    .map((user) =>
+      renderUserButton({
+        formAction: `${origin}/o/oauth2/v2/auth/callback`,
+        hiddenFields: { ...fields, email: user.email },
+        letter: user.name.charAt(0).toUpperCase(),
+        login: user.name,
+        name: user.email,
+      }),
+    )
+    .join("");
+  const cancel = `<form class="user-form" method="post" action="${escapeHtml(`${origin}/o/oauth2/v2/auth/callback`)}">
+${Object.entries({ ...fields, cancel: "1" })
+  .map(([key, value]) => `<input type="hidden" name="${escapeHtml(key)}" value="${escapeHtml(value)}"/>`)
+  .join("")}
+<button type="submit" class="user-btn"><span class="avatar">×</span><span class="user-text"><span class="user-login">Cancel</span><span class="user-meta">Deny this authorization request</span></span></button>
+</form>`;
+  return c.html(
+    renderCardPage(
+      "Sign in with Google",
+      "Authorize this application to use a local YouTube channel",
+      `<div class="org-row"><span class="org-icon">${escapeHtml(client.name.charAt(0).toUpperCase())}</span><div><div class="org-name">${escapeHtml(client.name)}</div><div class="email">is requesting YouTube access</div></div></div>${buttons}${cancel}<div class="info-text">Requested scopes: ${escapeHtml(fields.scope)}. Choose a local seeded user. No real Google account is contacted.</div>`,
+      "google",
+    ),
+  );
+}
+
+async function authorizeCallback(c: Context, ctx: YouTubeRouteContext): Promise<Response> {
+  const params = await readParams(c);
+  const redirectUri = String(params.redirect_uri ?? "");
+  const state = typeof params.state === "string" ? params.state : undefined;
+  if (params.cancel === "1" || params.cancel === "true") {
+    return c.redirect(
+      redirectWith(redirectUri, {
+        error: "access_denied",
+        error_description: "The user denied the authorization request.",
+        ...(state ? { state } : {}),
+      }),
+      302,
+    );
+  }
+  const invalid = validateClient(ctx.store, String(params.client_id ?? ""), redirectUri);
+  if (invalid) return authErrorPage(c, invalid);
+  const user = getYouTubeStore(ctx.store).users.findOneBy("email", String(params.email ?? ""));
+  if (!user) return authErrorPage(c, "Choose a valid YouTube user.");
+  const scopes = splitScopes(String(params.scope ?? YOUTUBE_SCOPES.readonly));
+  const code = randomToken("youtube_code");
+  getPendingCodes(ctx.store).set(code, {
+    subject: user.subject,
+    channel_id: user.channel_id,
+    client_id: String(params.client_id),
+    redirect_uri: redirectUri,
+    scopes,
+    created_at: Date.now(),
+    code_challenge: typeof params.code_challenge === "string" ? params.code_challenge : undefined,
+    code_challenge_method: typeof params.code_challenge_method === "string" ? params.code_challenge_method : undefined,
+    access_type: typeof params.access_type === "string" ? params.access_type : undefined,
+  });
+  return c.redirect(
+    redirectWith(redirectUri, {
+      code,
+      scope: scopes.join(" "),
+      ...(state ? { state } : {}),
+    }),
+    302,
+  );
+}
+
+async function tokenExchange(c: Context, ctx: YouTubeRouteContext): Promise<Response> {
+  const params = await readParams(c);
+  const clientId = typeof params.client_id === "string" ? params.client_id : undefined;
+  const clientSecret = typeof params.client_secret === "string" ? params.client_secret : undefined;
+  const grantType = typeof params.grant_type === "string" ? params.grant_type : undefined;
+  if (!validClientSecret(ctx.store, clientId, clientSecret))
+    return oauthError(c, "invalid_client", "Invalid client credentials", 401);
+
+  if (grantType === "authorization_code") {
+    const code = typeof params.code === "string" ? params.code : "";
+    const pending = getPendingCodes(ctx.store).get(code);
+    if (!pending) return oauthError(c, "invalid_grant", "Invalid authorization code");
+    getPendingCodes(ctx.store).delete(code);
+    if (
+      pending.client_id !== clientId ||
+      pending.redirect_uri !== params.redirect_uri ||
+      Date.now() - pending.created_at > 60 * 60 * 1000
+    ) {
+      return oauthError(c, "invalid_grant", "Authorization code is expired or does not match the original request");
+    }
+    if (pending.code_challenge) {
+      const verifier = typeof params.code_verifier === "string" ? params.code_verifier : "";
+      const challenge = (pending.code_challenge_method ?? "plain") === "S256" ? sha256Base64Url(verifier) : verifier;
+      if (!verifier || challenge !== pending.code_challenge)
+        return oauthError(c, "invalid_grant", "PKCE code_verifier does not match");
+    }
+    const user = getYouTubeStore(ctx.store).users.findOneBy("subject", pending.subject);
+    if (!user) return oauthError(c, "invalid_grant", "Authorization code user no longer exists");
+    const issued = issueYouTubeToken(ctx.store, ctx.tokenMap, user, clientId!, pending.scopes, {
+      includeRefreshToken: pending.access_type === "offline",
+    });
+    return c.json({
+      access_token: issued.accessToken,
+      expires_in: 3600,
+      ...(issued.refreshToken ? { refresh_token: issued.refreshToken } : {}),
+      scope: issued.record.scopes.join(" "),
+      token_type: "Bearer",
+    });
+  }
+
+  if (grantType === "refresh_token") {
+    const refreshed = useYouTubeRefreshToken(
+      ctx.store,
+      ctx.tokenMap,
+      typeof params.refresh_token === "string" ? params.refresh_token : "",
+    );
+    if (!refreshed) return oauthError(c, "invalid_grant", "Refresh token is invalid or expired", 401);
+    return c.json({
+      access_token: refreshed.accessToken,
+      expires_in: 3600,
+      scope: refreshed.record.scopes.join(" "),
+      token_type: "Bearer",
+    });
+  }
+
+  return oauthError(c, "unsupported_grant_type", "Use authorization_code or refresh_token");
+}
+
+async function revoke(c: Context, ctx: YouTubeRouteContext): Promise<Response> {
+  const params = await readParams(c);
+  const token = typeof params.token === "string" ? params.token : (c.req.query("token") ?? "");
+  if (!token) return oauthError(c, "invalid_request", "token is required");
+  revokeYouTubeToken(ctx.store, token);
+  return c.body(null, 200);
+}
+
+export function oauthRoutes(ctx: YouTubeRouteContext): void {
+  const { app } = ctx;
+  app.get("/o/oauth2/v2/auth", (c) => authorize(c, ctx));
+  app.post("/o/oauth2/v2/auth/callback", (c) => authorizeCallback(c, ctx));
+  app.post("/oauth2/token", (c) => tokenExchange(c, ctx));
+  app.post("/token", (c) => tokenExchange(c, ctx));
+  app.post("/oauth2/revoke", (c) => revoke(c, ctx));
+  app.get("/oauth2/revoke", (c) => revoke(c, ctx));
+}

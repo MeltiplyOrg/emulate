@@ -217,6 +217,16 @@ TikTok Open API coverage:
   Inspect content, OAuth state, webhooks, and redacted state at /_tiktok; reset with POST /_tiktok/reset.
   Docs: https://emulate.dev/docs/tiktok
 
+YouTube Data API coverage:
+  Serves Google-style authorization with exact redirect and PKCE validation, one-hour access tokens, refresh-token
+  use and revocation, API-key public reads, channels, videos, resumable uploads, playlists, playlist items,
+  search, comments, subscriptions, thumbnails, captions, taxonomy, activities, channel sections, and webhooks.
+  Data API methods validate required part parameters, exact-one selector rules, write-body part mismatches,
+  ownership, privacy visibility, duplicate playlist items and subscriptions, and ordered upload byte ranges.
+  Unknown bearer tokens are permissive by default; set youtube.strict_scopes to enforce issued tokens and scopes.
+  Inspect content, OAuth state, webhooks, and redacted state at /_youtube; reset with POST /_youtube/reset.
+  Docs: https://emulate.dev/docs/youtube
+
 Microsoft OAuth coverage:
   Refresh tokens are bound to the issuing client and require its client_id and client_secret, or client_secret_basic.
   Legacy refresh records without a stored client binding remain supported.

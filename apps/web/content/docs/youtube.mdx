@@ -1,0 +1,104 @@
+---
+title: "YouTube Data API"
+navTitle: "YouTube"
+---
+
+YouTube Data API v3 emulation with Google-style OAuth, API keys, channels, videos, resumable uploads, playlists, playlist items, search, comments, subscriptions, thumbnails, captions, taxonomy, activities, channel sections, validation, webhooks, and cursor pagination. No request leaves the machine.
+
+## Start
+
+```bash
+# YouTube only (starts on http://localhost:4000)
+npx emulate --service youtube
+
+# YouTube on its zero-config port
+npx emulate --service youtube --port 4022
+```
+
+When all services are started together, YouTube listens on `http://localhost:4022`. The emulator serves the Data API and upload host path families on one local origin.
+
+## URL mapping
+
+| Real Google URL | Emulator URL |
+| --- | --- |
+| `https://accounts.google.com/o/oauth2/v2/auth` | `$YOUTUBE_EMULATOR_URL/o/oauth2/v2/auth` |
+| `https://oauth2.googleapis.com/token` | `$YOUTUBE_EMULATOR_URL/oauth2/token` |
+| `https://oauth2.googleapis.com/revoke` | `$YOUTUBE_EMULATOR_URL/oauth2/revoke` |
+| `https://youtube.googleapis.com/youtube/v3/...` | `$YOUTUBE_EMULATOR_URL/youtube/v3/...` |
+| `https://youtube.googleapis.com/upload/youtube/v3/...` | `$YOUTUBE_EMULATOR_URL/upload/youtube/v3/...` |
+
+## OAuth and API keys
+
+The seeded OAuth client is `youtube-local-app.apps.googleusercontent.com` with secret `youtube-local-secret` and callback `http://localhost:3000/api/auth/callback/youtube`. The seeded API key is `youtube-local-api-key`.
+
+The authorization flow accepts the documented YouTube scopes and validates exact redirect URIs. It supports PKCE, state propagation, single-use codes, reusable refresh tokens, and revocation through `/oauth2/revoke`. Offline authorization-code responses contain `access_token`, `expires_in`, `refresh_token`, space-separated `scope`, and `token_type: Bearer`; refresh-grant responses omit `refresh_token`, matching Google OAuth behavior.
+
+Unknown nonempty bearer tokens are accepted as the seeded fallback user by default so stable development tokens work in tests. Set `youtube.strict_scopes: true` to reject tokens the emulator did not issue and to enforce expiry, revocation, and scope authorization. API keys work only for public reads; OAuth is required for `mine` filters and all writes.
+
+## API coverage
+
+| Area | Methods and behavior |
+| --- | --- |
+| Channels | `channels.list` and `channels.update`, including handle, username, ID, and authenticated channel selectors |
+| Videos | `videos.list`, `insert`, `update`, `delete`, `rate`, `getRating`, and `reportAbuse` |
+| Uploads | Resumable upload initiation, empty-PUT status probes returning 308 and `Range`, byte-range chunks, and completed 201 responses |
+| Playlists | `playlists` and `playlistItems` list, insert, update, and delete, including duplicate and ownership validation |
+| Search | `search.list` across channels, videos, and playlists with query, type, channel, ordering, and page-token filtering |
+| Comments | `commentThreads` and `comments` reads and writes, replies, moderation status, spam marking, ownership checks, and video counters |
+| Subscriptions | Subscription list, insert, and delete with duplicate, self-subscription, and subscriber-count behavior |
+| Thumbnails | `thumbnails.set` for owned videos |
+| Captions | Caption list, insert, update, delete, and WebVTT download |
+| Taxonomy | `videoCategories`, `i18nLanguages`, `i18nRegions`, and `videoAbuseReportReasons` |
+| Activity | `activities.list` for channel, authenticated channel, and subscription-home feeds |
+| Channel sections | `channelSections` list, insert, update, and delete with referenced-resource validation |
+
+Nearly every method requires `part`. Unsupported parts return a Google-shaped `invalidPart` error. Write requests validate that every structured body part is also present in the query `part` parameter. Selector-heavy methods enforce the documented exact-one-filter rules, such as one of `id`, `chart`, or `myRating` for `videos.list`.
+
+## Response behavior
+
+List responses use `kind: youtube#<resource>ListResponse`, `etag`, `items`, `pageInfo`, and opaque numeric page tokens. Resource objects use Data API shapes such as `youtube#video`, `youtube#channel`, and `youtube#commentThread`. Errors use the Google envelope with `error.code`, `error.message`, and an `error.errors[]` entry containing `domain`, `reason`, `message`, and parameter-location metadata when applicable.
+
+Visibility follows privacy state. Public reads do not expose private or unlisted videos in broad lists, while authenticated owners can read their own objects. Deletes mark objects as removed instead of changing unrelated seed data.
+
+## Seed config
+
+Configure records through the `youtube` section in `.emulate.yaml`:
+
+```yaml
+services:
+  youtube:
+    users:
+      - email: creator@example.com
+        name: Example Creator
+    channels:
+      - owner: creator@example.com
+        title: Example Channel
+        handle: examplechannel
+        subscriber_count: 42
+    videos:
+      - channel: Example Channel
+        title: Example video
+        description: Seeded by local config
+        privacy_status: public
+    oauth_clients:
+      - client_id: example.apps.googleusercontent.com
+        client_secret: example-secret
+        redirect_uris:
+          - http://localhost:3000/api/auth/callback/youtube
+    api_keys:
+      - key: local-api-key
+```
+
+Supported seed keys include `users`, `channels`, `videos`, `playlists`, `playlist_items`, `comments`, `subscriptions`, `captions`, `channel_sections`, `oauth_clients`, `api_keys`, `webhooks`, and `strict_scopes`.
+
+## Webhooks
+
+Seed `youtube.webhooks` with event names and target URLs. Upload, playlist creation, and comment creation dispatch local webhook deliveries. Inspect subscriptions and delivery history in the control UI.
+
+## Control and inspection
+
+Open `/_youtube` for the inspector. It exposes content, OAuth state, webhook subscriptions, delivery history, redacted state, and a reset action. `GET /_youtube/state` returns JSON state. `POST /_youtube/reset` restores the configured seed.
+
+## Limits
+
+The emulator does not transcode media, inspect video bytes, enforce quota costs, or reproduce Google's global rate limiting. Thumbnail and caption uploads validate presence and ownership but do not parse media or subtitle syntax. OAuth UI and API endpoints are local test doubles, not Google accounts.
