@@ -472,6 +472,9 @@ describe("YouTube channels and videos", () => {
     expect(init.status).toBe(200);
     const uploadUrl = init.headers.get("location");
     expect(uploadUrl).toContain("https://youtube.googleapis.com/upload/youtube/v3/videos/");
+    const uploadSessionId = uploadUrl!.split("/").at(-1)!;
+    const state = await server.app.request(`${base}/_youtube/state`);
+    expect(JSON.stringify(await json(state))).not.toContain(uploadSessionId);
 
     const probe = await server.app.request(uploadUrl!, {
       method: "PUT",
