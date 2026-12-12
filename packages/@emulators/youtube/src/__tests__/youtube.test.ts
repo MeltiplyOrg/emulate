@@ -242,6 +242,50 @@ describe("YouTube OAuth and error envelopes", () => {
   });
 });
 
+it("supports the Google OAuth paths used by common OAuth clients", async () => {
+  const server = setup();
+  const query = new URLSearchParams({
+    client_id: clientId,
+    redirect_uri: redirectUri,
+    response_type: "code",
+    scope: "openid profile email https://www.googleapis.com/auth/youtube",
+    state: "state",
+  });
+  const page = await server.app.request(`${base}/o/oauth2/auth?${query}`);
+  expect(page.status).toBe(200);
+  const approval = await server.app.request(`${base}/o/oauth2/v2/auth/callback`, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      client_id: clientId,
+      redirect_uri: redirectUri,
+      response_type: "code",
+      scope: "openid profile email https://www.googleapis.com/auth/youtube",
+      state: "state",
+      email: "youtubeapitestuser@example.com",
+    }).toString(),
+  });
+  expect(approval.status).toBe(302);
+  const redirect = new URL(approval.headers.get("location")!);
+  const exchanged = await server.app.request(
+    `${base}/oauth2/v4/token`,
+    form({
+      client_id: clientId,
+      client_secret: clientSecret,
+      grant_type: "authorization_code",
+      redirect_uri: redirectUri,
+      code: redirect.searchParams.get("code")!,
+    }),
+  );
+  expect(exchanged.status).toBe(200);
+  const body = await json(exchanged);
+  const profile = await server.app.request(`${base}/oauth2/v3/userinfo`, {
+    headers: { Authorization: `Bearer ${body.access_token}` },
+  });
+  expect(profile.status).toBe(200);
+  expect(await json(profile)).toMatchObject({ email: "youtubeapitestuser@example.com", email_verified: true });
+});
+
 describe("YouTube channels and videos", () => {
   it("reads channels with exact resource shape and field-part selection", async () => {
     const server = setup();
