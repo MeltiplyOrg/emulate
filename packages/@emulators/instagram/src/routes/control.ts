@@ -1,5 +1,12 @@
-import type { Hono, AppEnv, Store, WebhookDispatcher } from "@emulators/core";
-import { renderInspectorPage, renderInspectorTable as table, renderJsonDetails } from "@emulators/core";
+import {
+  renderInspectorPage,
+  renderInspectorTable as table,
+  renderJsonDetails,
+  type AppEnv,
+  type Hono,
+  type Store,
+  type WebhookDispatcher,
+} from "@emulators/core";
 import { applyInstagramConfig, getInstagramSeedConfig, syncInstagramWebhooks } from "../seed.js";
 import { getAccessTokens, getHashtagSearchEvents, getInstagramStore, getPendingCodes } from "../store.js";
 
