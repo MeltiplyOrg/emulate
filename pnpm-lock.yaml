@@ -53,6 +53,9 @@ importers:
       '@emulators/expo':
         specifier: workspace:*
         version: link:../../packages/@emulators/expo
+      '@emulators/facebook':
+        specifier: workspace:*
+        version: link:../../packages/@emulators/facebook
       '@emulators/github':
         specifier: workspace:*
         version: link:../../packages/@emulators/github
