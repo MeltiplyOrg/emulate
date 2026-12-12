@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createServer } from "@emulators/core";
-import tiktokPlugin, { issueUserToken, seedFromConfig, type TikTokSeedConfig } from "../index.js";
+import tiktokPlugin, { getTikTokStore, issueUserToken, seedFromConfig, type TikTokSeedConfig } from "../index.js";
 
 const base = "http://localhost:4021";
 const token = "dev-token";
@@ -495,9 +495,9 @@ describe("TikTok comments, research API, and control routes", () => {
       clientToken,
     );
     expect(videos.status).toBe(200);
-    expect((await json(videos)).data.videos).toEqual([
-      expect.objectContaining({ id: foreignVideoId, username: "tiktok" }),
-    ]);
+    const researchVideos = (await json(videos)).data.videos;
+    expect(researchVideos).toEqual([expect.objectContaining({ id: foreignVideoId, username: "tiktok" })]);
+    expect(researchVideos.some((video: any) => video.video_description === "private research result")).toBe(false);
 
     const user = await api(
       server,
@@ -507,6 +507,31 @@ describe("TikTok comments, research API, and control routes", () => {
     );
     expect(user.status).toBe(200);
     expect((await json(user)).data).toMatchObject({ username: "tiktok", display_name: "TikTok" });
+  });
+
+  it("excludes private posts from research video queries", async () => {
+    const server = setup();
+    const fs = getTikTokStore(server.store);
+    const foreign = fs.videos.findOneBy("video_id", foreignVideoId)!;
+    fs.videos.update(foreign.id, { privacy_level: "SELF_ONLY" });
+    const credentials = await server.app.request(
+      `${base}/v2/oauth/client_credentials/`,
+      form({ client_key: clientKey, client_secret: clientSecret, grant_type: "client_credentials" }),
+    );
+    const clientToken = (await json(credentials)).access_token;
+    const videos = await api(
+      server,
+      `/v2/research/video/query/?fields=id,username,video_description`,
+      jsonBody({
+        query: { and: [{ operation: "EQ", field_name: "username", field_values: ["tiktok"] }] },
+        start_date: "20250101",
+        end_date: "20260101",
+        max_count: 10,
+      }),
+      clientToken,
+    );
+    expect(videos.status).toBe(200);
+    expect((await json(videos)).data.videos).toEqual([]);
   });
 
   it("rejects research endpoints without a client-token scope", async () => {
