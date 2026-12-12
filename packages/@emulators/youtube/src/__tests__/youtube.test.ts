@@ -413,6 +413,33 @@ describe("YouTube playlists, items, and search", () => {
     expect((await json(seeded)).items[0].id).toBe(playlistItemId);
   });
 
+  it("does not expose private videos through public playlist items", async () => {
+    const server = setup();
+    const created = await api(
+      server,
+      `/youtube/v3/videos?part=snippet,status`,
+      jsonBody({
+        snippet: { title: "Private source video", description: "Must stay private", categoryId: "22" },
+        status: { privacyStatus: "private" },
+      }),
+    );
+    expect(created.status).toBe(200);
+    const privateVideo = await json(created);
+    const added = await api(
+      server,
+      `/youtube/v3/playlistItems?part=snippet`,
+      jsonBody({ snippet: { playlistId, resourceId: { kind: "youtube#video", videoId: privateVideo.id } } }),
+    );
+    expect(added.status).toBe(200);
+
+    const publicRead = await server.app.request(
+      `${base}/youtube/v3/playlistItems?part=snippet&playlistId=${playlistId}&key=${apiKey}&maxResults=50`,
+    );
+    expect(publicRead.status).toBe(200);
+    const body = await json(publicRead);
+    expect(body.items.map((item: any) => item.snippet?.resourceId?.videoId)).not.toContain(privateVideo.id);
+  });
+
   it("searches channels, videos, and playlists with query and type filters", async () => {
     const server = setup();
     const response = await server.app.request(
@@ -468,6 +495,39 @@ describe("YouTube comments, subscriptions, captions, taxonomy, activities, and s
     expect(moderated.status).toBe(204);
     const deleted = await api(server, `/youtube/v3/comments?id=${replyBody.id}`, { method: "DELETE" });
     expect(deleted.status).toBe(204);
+  });
+
+  it("does not expose private-video comments or activities to API-key readers", async () => {
+    const server = setup();
+    const created = await api(
+      server,
+      `/youtube/v3/videos?part=snippet,status`,
+      jsonBody({
+        snippet: { title: "Private comment target", description: "Must stay private", categoryId: "22" },
+        status: { privacyStatus: "private" },
+      }),
+    );
+    const privateVideo = await json(created);
+    const commented = await api(
+      server,
+      `/youtube/v3/commentThreads?part=snippet`,
+      jsonBody({
+        snippet: {
+          videoId: privateVideo.id,
+          topLevelComment: { snippet: { textOriginal: "private comment text" } },
+        },
+      }),
+    );
+    expect(commented.status).toBe(200);
+
+    const threads = await server.app.request(
+      `${base}/youtube/v3/commentThreads?part=snippet&videoId=${privateVideo.id}&key=${apiKey}`,
+    );
+    expect((await json(threads)).items).toEqual([]);
+    const activities = await server.app.request(
+      `${base}/youtube/v3/activities?part=snippet&channelId=${channelId}&key=${apiKey}&maxResults=50`,
+    );
+    expect(JSON.stringify(await json(activities))).not.toContain("Private comment target");
   });
 
   it("creates, lists, and deletes subscriptions while maintaining subscriber counts", async () => {

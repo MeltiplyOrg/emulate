@@ -81,6 +81,20 @@ function writeAccessAny(c: Context, ctx: YouTubeRouteContext, scopes: string[]):
   return auth;
 }
 
+function canSeeVideo(video: YouTubeVideo, access: YouTubeAuthContext | null): boolean {
+  return video.privacy_status !== "private" || access?.channelId === video.channel_id;
+}
+
+function canSeeComment(ctx: YouTubeRouteContext, comment: YouTubeComment, access: YouTubeAuthContext | null): boolean {
+  const video = getYouTubeStore(ctx.store).videos.findOneBy("video_id", comment.video_id);
+  if (!video || !canSeeVideo(video, access)) return false;
+  return (
+    comment.moderation_status === "published" ||
+    access?.channelId === comment.channel_id ||
+    access?.channelId === comment.author_channel_id
+  );
+}
+
 function channelTitle(ctx: YouTubeRouteContext, id: string): string {
   return getYouTubeStore(ctx.store).channels.findOneBy("channel_id", id)?.title ?? "";
 }
@@ -698,7 +712,10 @@ async function playlistItemsList(c: Context, ctx: YouTubeRouteContext): Promise<
   items = items
     .filter((item) => {
       const playlist = ys.playlists.findOneBy("playlist_id", item.playlist_id);
-      return playlist && (playlist.privacy_status === "public" || playlist.channel_id === access?.channelId);
+      if (!playlist || (playlist.privacy_status !== "public" && playlist.channel_id !== access?.channelId))
+        return false;
+      const video = ys.videos.findOneBy("video_id", item.video_id);
+      return !video || canSeeVideo(video, access);
     })
     .sort((a, b) => a.position - b.position);
   const selected = selectList(items, c);
@@ -909,7 +926,7 @@ async function commentsList(c: Context, ctx: YouTubeRouteContext): Promise<Respo
   const badSelector = invalidSelector(c, ["id", "parentId"]);
   if (badSelector) return badSelector;
   const ys = getYouTubeStore(ctx.store);
-  let items = ys.comments.all().filter((comment) => !comment.deleted);
+  let items = ys.comments.all().filter((comment) => !comment.deleted && canSeeComment(ctx, comment, access));
   if (c.req.query("id") !== undefined) {
     const ids = idList(c);
     items = items.filter((comment) => ids.includes(comment.comment_id));
@@ -1009,7 +1026,9 @@ async function commentThreadsList(c: Context, ctx: YouTubeRouteContext): Promise
   const badSelector = invalidSelector(c, ["id", "videoId", "channelId", "allThreadsRelatedToChannelId"]);
   if (badSelector) return badSelector;
   const ys = getYouTubeStore(ctx.store);
-  let threads = ys.comments.all().filter((comment) => !comment.deleted && !comment.parent_id);
+  let threads = ys.comments
+    .all()
+    .filter((comment) => !comment.deleted && !comment.parent_id && canSeeComment(ctx, comment, access));
   if (c.req.query("id") !== undefined) {
     const ids = idList(c);
     threads = threads.filter((comment) => ids.includes(comment.comment_id));
@@ -1021,7 +1040,9 @@ async function commentThreadsList(c: Context, ctx: YouTubeRouteContext): Promise
   }
   const selected = selectList(threads, c);
   const resources = selected.page.map((thread) => {
-    const replies = ys.comments.findBy("parent_id", thread.comment_id).filter((comment) => !comment.deleted);
+    const replies = ys.comments
+      .findBy("parent_id", thread.comment_id)
+      .filter((comment) => !comment.deleted && canSeeComment(ctx, comment, access));
     return selectResource(serializeCommentThread(thread, replies), parts(c));
   });
   return c.json(listResponse("commentThread", resources, threads.length, selected.next, selected.prev));
@@ -1515,7 +1536,11 @@ async function activitiesList(c: Context, ctx: YouTubeRouteContext): Promise<Res
   const badSelector = invalidSelector(c, ["channelId", "mine", "home"]);
   if (badSelector) return badSelector;
   const ys = getYouTubeStore(ctx.store);
-  let items = ys.activities.all();
+  let items = ys.activities.all().filter((activity) => {
+    if (!activity.video_id) return true;
+    const video = ys.videos.findOneBy("video_id", activity.video_id);
+    return Boolean(video && canSeeVideo(video, access));
+  });
   if (c.req.query("channelId") !== undefined)
     items = items.filter((activity) => activity.channel_id === c.req.query("channelId"));
   if (c.req.query("mine") !== undefined) {
