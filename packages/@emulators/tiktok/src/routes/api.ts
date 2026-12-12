@@ -401,7 +401,7 @@ async function initializePublish(
     c,
     {
       publish_id: publish.publish_id,
-      ...(uploadPath ? { upload_url: `${ctx.baseUrl}${uploadPath}` } : {}),
+      ...(uploadPath ? { upload_url: `${ctx.baseUrl.replace(/\/+$/, "")}${uploadPath}` } : {}),
     },
     200,
   );
