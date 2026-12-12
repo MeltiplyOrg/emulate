@@ -214,14 +214,14 @@ export function serializeVideo(video: YouTubeVideo, channelTitle: string): Recor
     processingDetails: {
       processingStatus: video.upload_status === "processed" ? "succeeded" : "processing",
       processingProgress: {
-        partsTotal: 1,
-        partsProcessed: video.upload_status === "processed" ? 1 : 0,
-        timeLeftMs: video.upload_status === "processed" ? 0 : 1000,
+        partsTotal: "1",
+        partsProcessed: video.upload_status === "processed" ? "1" : "0",
+        timeLeftMs: video.upload_status === "processed" ? "0" : "1000",
       },
-      fileDetailsAvailability: true,
-      processingIssuesAvailability: true,
-      tagSuggestionsAvailability: true,
-      thumbnailsAvailability: true,
+      fileDetailsAvailability: "available",
+      processingIssuesAvailability: "available",
+      tagSuggestionsAvailability: "available",
+      thumbnailsAvailability: "available",
     },
     statistics: {
       viewCount: String(video.view_count),
