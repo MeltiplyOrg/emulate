@@ -246,7 +246,7 @@ async function tokenExchange(c: Context, ctx: YouTubeRouteContext): Promise<Resp
       expires_in: 3600,
       ...(issued.refreshToken ? { refresh_token: issued.refreshToken } : {}),
       ...(issued.record.scopes.includes(OPENID_SCOPE)
-        ? { id_token: await createIdToken(user, clientId!, issued.record.scopes, pending.nonce, oauthBaseUrl(ctx)) }
+        ? { id_token: await createIdToken(user, clientId!, issued.record.scopes, pending.nonce, ctx.baseUrl) }
         : {}),
       scope: issued.record.scopes.join(" "),
       token_type: "Bearer",
@@ -298,7 +298,7 @@ export function oauthRoutes(ctx: YouTubeRouteContext): void {
   const { app } = ctx;
   app.get("/.well-known/openid-configuration", (c) =>
     c.json({
-      issuer: oauthBaseUrl(ctx),
+      issuer: ctx.baseUrl,
       authorization_endpoint: `${oauthBaseUrl(ctx)}/o/oauth2/v2/auth`,
       token_endpoint: `${oauthBaseUrl(ctx)}/oauth2/token`,
       userinfo_endpoint: `${oauthBaseUrl(ctx)}/oauth2/v3/userinfo`,
