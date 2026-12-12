@@ -398,6 +398,20 @@ describe("YouTube channels and videos", () => {
     const listed = await api(server, `/youtube/v3/videos?part=status,processingDetails&id=${video.id}`);
     expect((await json(listed)).items[0].processingDetails.processingStatus).toBe("succeeded");
   });
+
+  it("requires OAuth ownership for processing details", async () => {
+    const server = setup();
+    const keyResponse = await api(
+      server,
+      `/youtube/v3/videos?part=processingDetails&id=${videoId}&key=${apiKey}`,
+      {},
+      null,
+    );
+    expect(keyResponse.status).toBe(401);
+
+    const ownerResponse = await api(server, `/youtube/v3/videos?part=processingDetails&id=${videoId}`);
+    expect((await json(ownerResponse)).items[0].processingDetails.processingStatus).toBe("succeeded");
+  });
 });
 
 describe("YouTube playlists, items, and search", () => {
