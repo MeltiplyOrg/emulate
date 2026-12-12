@@ -14,18 +14,30 @@ export { issueAppToken, issueUserToken } from "./auth.js";
 export { buildDefaultInstagramConfig } from "./defaults.js";
 export { applyInstagramConfig, getInstagramSeedConfig, syncInstagramWebhooks } from "./seed.js";
 
-export function seedFromConfig(store: Store, _baseUrl: string, config: InstagramSeedConfig, webhooks?: WebhookDispatcher): void {
+export function seedFromConfig(
+  store: Store,
+  _baseUrl: string,
+  config: InstagramSeedConfig,
+  webhooks?: WebhookDispatcher,
+): void {
   seedInstagramFromConfig(store, config);
   if (webhooks) syncInstagramWebhooks(store, webhooks);
 }
 
 export function formatError(error: unknown, c: Context, status: number): Response {
-  if (status === 404) return metaError(c, 404, "The requested object was not found.", { type: "GraphMethodException", code: 803 });
+  if (status === 404)
+    return metaError(c, 404, "The requested object was not found.", { type: "GraphMethodException", code: 803 });
   if (status === 401) return metaError(c, 401, "Invalid OAuth access token.", { type: "OAuthException", code: 190 });
   if (status === 403) {
-    return metaError(c, 403, error instanceof Error ? error.message : "Permission denied.", { type: "OAuthException", code: 10 });
+    return metaError(c, 403, error instanceof Error ? error.message : "Permission denied.", {
+      type: "OAuthException",
+      code: 10,
+    });
   }
-  return metaError(c, status, error instanceof Error ? error.message : "Internal error", { type: "GraphMethodException", code: 100 });
+  return metaError(c, status, error instanceof Error ? error.message : "Internal error", {
+    type: "GraphMethodException",
+    code: 100,
+  });
 }
 
 export const instagramPlugin: ServicePlugin = {

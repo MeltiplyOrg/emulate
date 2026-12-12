@@ -94,9 +94,8 @@ function insertMedia(store: Store, input: InstagramSeedMedia): InstagramMedia {
     trial_params: null,
     audio_name: input.audio_name ?? null,
     is_ai_generated: false,
-    copyright_check_status: input.media_type === "VIDEO" || productType !== "FEED"
-      ? { matches_found: false, status: "completed" }
-      : null,
+    copyright_check_status:
+      input.media_type === "VIDEO" || productType !== "FEED" ? { matches_found: false, status: "completed" } : null,
     media_url_omitted: input.media_url_omitted ?? false,
     boost_eligible: true,
     views: input.views ?? 0,
@@ -105,7 +104,9 @@ function insertMedia(store: Store, input: InstagramSeedMedia): InstagramMedia {
     plays: input.plays ?? 0,
     shares: input.shares ?? 0,
     saves: input.saves ?? 0,
-    total_interactions: input.total_interactions ?? (input.like_count ?? 0) + (input.comments_count ?? 0) + (input.shares ?? 0) + (input.saves ?? 0),
+    total_interactions:
+      input.total_interactions ??
+      (input.like_count ?? 0) + (input.comments_count ?? 0) + (input.shares ?? 0) + (input.saves ?? 0),
     api_published: false,
     deleted: false,
   });
@@ -145,7 +146,8 @@ function insertComment(store: Store, input: NonNullable<InstagramSeedConfig["com
 
 export function applyInstagramConfig(store: Store, config: InstagramSeedConfig): void {
   const ts = getInstagramStore(store);
-  for (const collection of [ts.users, ts.oauthClients, ts.media, ts.containers, ts.comments, ts.hashtags]) collection.clear();
+  for (const collection of [ts.users, ts.oauthClients, ts.media, ts.containers, ts.comments, ts.hashtags])
+    collection.clear();
   store.setData("instagram.oauth.accessTokens", new Map());
   store.setData("instagram.oauth.pendingCodes", new Map());
   store.setData("instagram.hashtagSearchEvents", []);

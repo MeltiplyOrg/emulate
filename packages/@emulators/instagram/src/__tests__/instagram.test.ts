@@ -17,7 +17,12 @@ function setup(config?: InstagramSeedConfig) {
   return server;
 }
 
-function api(server: Server, path: string, init: RequestInit = {}, accessToken: string | null = token): Promise<Response> {
+function api(
+  server: Server,
+  path: string,
+  init: RequestInit = {},
+  accessToken: string | null = token,
+): Promise<Response> {
   const headers = new Headers(init.headers);
   if (accessToken) headers.set("Authorization", `Bearer ${accessToken}`);
   return server.app.request(`${base}${path}`, { ...init, headers });
@@ -87,7 +92,10 @@ describe("Instagram authentication and object reads", () => {
 
   it("lists user media in reverse chronological order with Meta pagination", async () => {
     const server = setup();
-    const response = await api(server, "/v27.0/me/media?fields=id,caption,media_type,media_product_type,media_url,permalink,timestamp,username");
+    const response = await api(
+      server,
+      "/v27.0/me/media?fields=id,caption,media_type,media_product_type,media_url,permalink,timestamp,username",
+    );
     expect(response.status).toBe(200);
     const body = await json(response);
     expect(body.data.map((item: any) => item.id)).toEqual([firstMediaId]);
@@ -106,7 +114,10 @@ describe("Instagram authentication and object reads", () => {
 
   it("reads a media object and validates media fields", async () => {
     const server = setup();
-    const response = await api(server, `/v27.0/${firstMediaId}?fields=id,caption,media_type,owner,shortcode,comments_count,like_count`);
+    const response = await api(
+      server,
+      `/v27.0/${firstMediaId}?fields=id,caption,media_type,owner,shortcode,comments_count,like_count`,
+    );
     expect(response.status).toBe(200);
     expect(await json(response)).toMatchObject({
       id: firstMediaId,
@@ -234,7 +245,9 @@ describe("Instagram OAuth", () => {
 
   it("exchanges and refreshes long-lived tokens with ig grant types", async () => {
     const server = setup();
-    const user = server.store.collection<any>("instagram.users", ["instagram_id", "username"]).findOneBy("instagram_id", testUserId);
+    const user = server.store
+      .collection<any>("instagram.users", ["instagram_id", "username"])
+      .findOneBy("instagram_id", testUserId);
     const shortToken = issueUserToken(server.store, undefined, user, clientId, ["instagram_business_basic"]);
     const exchanged = await server.app.request(
       `${base}/access_token?grant_type=ig_exchange_token&client_secret=${clientSecret}&access_token=${shortToken}`,
@@ -284,7 +297,10 @@ describe("Instagram publishing", () => {
     const published = await json(publish);
     expect(published.id).toMatch(/^179202/);
 
-    const media = await api(server, `/v27.0/${published.id}?fields=id,caption,media_type,media_product_type,media_url,username`);
+    const media = await api(
+      server,
+      `/v27.0/${published.id}?fields=id,caption,media_type,media_product_type,media_url,username`,
+    );
     expect(await json(media)).toMatchObject({
       id: published.id,
       caption: "A new local image #emulation",
@@ -386,7 +402,11 @@ describe("Instagram publishing", () => {
     expect(publish.status).toBe(200);
     const mediaId = (await json(publish)).id;
     const media = await api(server, `/v27.0/${mediaId}?fields=id,media_type,media_product_type,caption`);
-    expect(await json(media)).toMatchObject({ media_type: "VIDEO", media_product_type: "REELS", caption: "Resumable reel" });
+    expect(await json(media)).toMatchObject({
+      media_type: "VIDEO",
+      media_product_type: "REELS",
+      caption: "Resumable reel",
+    });
   });
 
   it("reports upload offset mismatches with the documented debug envelope", async () => {
@@ -515,7 +535,10 @@ describe("Instagram comments, discovery, and insights", () => {
 
   it("returns deterministic media and user insights", async () => {
     const server = setup();
-    const mediaInsights = await api(server, `/v27.0/${firstMediaId}/insights?metric=likes,comments,reach&period=lifetime`);
+    const mediaInsights = await api(
+      server,
+      `/v27.0/${firstMediaId}/insights?metric=likes,comments,reach&period=lifetime`,
+    );
     expect(mediaInsights.status).toBe(200);
     const mediaBody = await json(mediaInsights);
     expect(mediaBody.data).toEqual([

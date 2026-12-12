@@ -1,7 +1,14 @@
 import type { Hono, AppEnv, Store, WebhookDispatcher } from "@emulators/core";
 import { escapeHtml, renderInspectorPage, renderJsonDetails } from "@emulators/core";
 import { applyThreadsConfig, getThreadsSeedConfig, syncThreadsWebhooks } from "../seed.js";
-import { getAccessTokens, getDeleteEvents, getKeywordSearchEvents, getLocationSearchEvents, getPendingCodes, getThreadsStore } from "../store.js";
+import {
+  getAccessTokens,
+  getDeleteEvents,
+  getKeywordSearchEvents,
+  getLocationSearchEvents,
+  getPendingCodes,
+  getThreadsStore,
+} from "../store.js";
 
 export interface ThreadsControlContext {
   app: Hono<AppEnv>;
@@ -36,12 +43,7 @@ function table(rows: Array<Record<string, unknown>>, columns: string[]): string 
   if (!rows.length) return `<div class="empty">No records</div>`;
   const head = columns.map((column) => `<th>${escapeHtml(column)}</th>`).join("");
   const body = rows
-    .map(
-      (row) =>
-        `<tr>${columns
-          .map((column) => `<td>${escapeHtml(String(row[column] ?? ""))}</td>`)
-          .join("")}</tr>`,
-    )
+    .map((row) => `<tr>${columns.map((column) => `<td>${escapeHtml(String(row[column] ?? ""))}</td>`).join("")}</tr>`)
     .join("");
   return `<div class="inspector-scroll"><table class="inspector-table"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
 }

@@ -36,11 +36,16 @@ function validClientSecret(store: Store, clientId: string | undefined, clientSec
   return Boolean(client && constantTimeSecretEqual(client.client_secret, clientSecret));
 }
 
-function clientValidationError(store: Store, clientId: string | undefined, redirectUri: string | undefined): string | null {
+function clientValidationError(
+  store: Store,
+  clientId: string | undefined,
+  redirectUri: string | undefined,
+): string | null {
   const client = findClient(store, clientId);
   if (!client) return "Invalid client_id";
   if (!redirectUri) return "Missing redirect_uri";
-  if (!matchesRedirectUri(redirectUri, client.redirect_uris)) return "Redirect URI does not match the registered callback";
+  if (!matchesRedirectUri(redirectUri, client.redirect_uris))
+    return "Redirect URI does not match the registered callback";
   return null;
 }
 
@@ -110,7 +115,14 @@ ${Object.entries({ ...fields, cancel: "1" })
   const body = `<div class="org-row"><span class="org-icon">${escapeHtml(clientName.charAt(0).toUpperCase())}</span><div><div class="org-name">${escapeHtml(clientName)}</div><div class="email">is requesting access to a Facebook profile</div></div></div>
 ${buttons}${cancel}
 <div class="info-text">Requested permissions: ${escapeHtml(scopes.join(", ") || "public_profile")}. Choose a local seeded profile. No real Facebook account is contacted.</div>`;
-  return c.html(renderCardPage("Log in with Facebook", "Authorize this application to use a local Facebook profile", body, "facebook"));
+  return c.html(
+    renderCardPage(
+      "Log in with Facebook",
+      "Authorize this application to use a local Facebook profile",
+      body,
+      "facebook",
+    ),
+  );
 }
 
 async function authorize(c: Context, ctx: FacebookRouteContext): Promise<Response> {
@@ -123,7 +135,10 @@ async function authorize(c: Context, ctx: FacebookRouteContext): Promise<Respons
   const scope = url.searchParams.get("scope") ?? "public_profile";
 
   if (!responseType || (!responseType.code && !responseType.token)) {
-    return authErrorPage(c, "Unsupported response_type. Use code, token, code token, or a combination with granted_scopes.");
+    return authErrorPage(
+      c,
+      "Unsupported response_type. Use code, token, code token, or a combination with granted_scopes.",
+    );
   }
   const validationError = clientValidationError(ctx.store, clientId, redirectUri);
   if (validationError) return authErrorPage(c, validationError);
@@ -201,10 +216,12 @@ async function tokenExchange(c: Context, ctx: FacebookRouteContext): Promise<Res
   const params = await readParams(c);
   const clientId = typeof params.client_id === "string" ? params.client_id : undefined;
   const clientSecret = typeof params.client_secret === "string" ? params.client_secret : undefined;
-  const grantType = typeof params.grant_type === "string" ? params.grant_type : params.code ? "authorization_code" : undefined;
+  const grantType =
+    typeof params.grant_type === "string" ? params.grant_type : params.code ? "authorization_code" : undefined;
 
   if (grantType === "client_credentials") {
-    if (!validClientSecret(ctx.store, clientId, clientSecret)) return oauthError(c, "Invalid client_id or client_secret", 401);
+    if (!validClientSecret(ctx.store, clientId, clientSecret))
+      return oauthError(c, "Invalid client_id or client_secret", 401);
     return c.json({
       access_token: issueAppToken(clientId!, clientSecret!),
       token_type: "bearer",
@@ -214,9 +231,12 @@ async function tokenExchange(c: Context, ctx: FacebookRouteContext): Promise<Res
   if (grantType === "fb_exchange_token") {
     const inputToken = typeof params.fb_exchange_token === "string" ? params.fb_exchange_token : "";
     const record = getAccessTokens(ctx.store).get(inputToken);
-    if (!record || record.type !== "user" || record.expires_at <= Date.now()) return oauthError(c, "Invalid OAuth access token.", 401);
-    if (!validClientSecret(ctx.store, clientId ?? record.client_id, clientSecret)) return oauthError(c, "Invalid client_id or client_secret", 401);
-    if ((clientId ?? record.client_id) !== record.client_id) return oauthError(c, "Invalid client_id or client_secret", 401);
+    if (!record || record.type !== "user" || record.expires_at <= Date.now())
+      return oauthError(c, "Invalid OAuth access token.", 401);
+    if (!validClientSecret(ctx.store, clientId ?? record.client_id, clientSecret))
+      return oauthError(c, "Invalid client_id or client_secret", 401);
+    if ((clientId ?? record.client_id) !== record.client_id)
+      return oauthError(c, "Invalid client_id or client_secret", 401);
     const user = getFacebookStore(ctx.store).users.findOneBy("facebook_id", record.user_facebook_id ?? "");
     if (!user) return oauthError(c, "Invalid OAuth access token.", 401);
     const token = issueUserToken(ctx.store, ctx.tokenMap, user, record.client_id, record.scopes, { longLived: true });
@@ -261,9 +281,16 @@ async function clientCode(c: Context, ctx: FacebookRouteContext): Promise<Respon
   const token = typeof params.access_token === "string" ? params.access_token : "";
   const validationError = clientValidationError(ctx.store, clientId, redirectUri);
   if (validationError) return oauthError(c, validationError);
-  if (!validClientSecret(ctx.store, clientId, clientSecret)) return oauthError(c, "Invalid client_id or client_secret", 401);
+  if (!validClientSecret(ctx.store, clientId, clientSecret))
+    return oauthError(c, "Invalid client_id or client_secret", 401);
   const record = getAccessTokens(ctx.store).get(token);
-  if (!record || record.type !== "user" || record.client_id !== clientId || !record.long_lived || record.expires_at <= Date.now()) {
+  if (
+    !record ||
+    record.type !== "user" ||
+    record.client_id !== clientId ||
+    !record.long_lived ||
+    record.expires_at <= Date.now()
+  ) {
     return oauthError(c, "A valid long-lived user access token is required.", 401);
   }
   const code = `FBCODE${randomBytes(24).toString("base64url")}`;
@@ -319,7 +346,8 @@ async function debugToken(c: Context, ctx: FacebookRouteContext): Promise<Respon
     });
   }
   const client = findClient(ctx.store, record.client_id);
-  const dataAccessExpires = record.type === "user" ? Math.floor((record.issued_at + 90 * 24 * 60 * 60 * 1000) / 1000) : 0;
+  const dataAccessExpires =
+    record.type === "user" ? Math.floor((record.issued_at + 90 * 24 * 60 * 60 * 1000) / 1000) : 0;
   return c.json({
     data: {
       app_id: record.client_id,
@@ -332,7 +360,10 @@ async function debugToken(c: Context, ctx: FacebookRouteContext): Promise<Respon
       scopes: record.scopes,
       ...(record.user_facebook_id ? { user_id: record.user_facebook_id } : {}),
       ...(record.page_id ? { page_id: record.page_id } : {}),
-      granular_scopes: record.scopes.map((scope) => ({ scope, target_ids: record.page_id ? [record.page_id] : undefined })),
+      granular_scopes: record.scopes.map((scope) => ({
+        scope,
+        target_ids: record.page_id ? [record.page_id] : undefined,
+      })),
     },
   });
 }

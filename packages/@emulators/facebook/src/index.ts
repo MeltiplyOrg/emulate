@@ -14,18 +14,30 @@ export { issueAppToken, issuePageToken, issueUserToken } from "./auth.js";
 export { buildDefaultFacebookConfig } from "./defaults.js";
 export { applyFacebookConfig, getFacebookSeedConfig, syncFacebookWebhooks } from "./seed.js";
 
-export function seedFromConfig(store: Store, _baseUrl: string, config: FacebookSeedConfig, webhooks?: WebhookDispatcher): void {
+export function seedFromConfig(
+  store: Store,
+  _baseUrl: string,
+  config: FacebookSeedConfig,
+  webhooks?: WebhookDispatcher,
+): void {
   seedFacebookFromConfig(store, config);
   if (webhooks) syncFacebookWebhooks(store, webhooks);
 }
 
 export function formatError(error: unknown, c: Context, status: number): Response {
-  if (status === 404) return metaError(c, 404, "The requested object was not found.", { type: "GraphMethodException", code: 803 });
+  if (status === 404)
+    return metaError(c, 404, "The requested object was not found.", { type: "GraphMethodException", code: 803 });
   if (status === 401) return metaError(c, 401, "Invalid OAuth access token.", { type: "OAuthException", code: 190 });
   if (status === 403) {
-    return metaError(c, 403, error instanceof Error ? error.message : "Permission denied.", { type: "OAuthException", code: 200 });
+    return metaError(c, 403, error instanceof Error ? error.message : "Permission denied.", {
+      type: "OAuthException",
+      code: 200,
+    });
   }
-  return metaError(c, status, error instanceof Error ? error.message : "Internal error", { type: "GraphMethodException", code: 100 });
+  return metaError(c, status, error instanceof Error ? error.message : "Internal error", {
+    type: "GraphMethodException",
+    code: 100,
+  });
 }
 
 export const facebookPlugin: ServicePlugin = {

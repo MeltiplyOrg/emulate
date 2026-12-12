@@ -30,7 +30,10 @@ export function getFacebookSeedConfig(store: Store): FacebookSeedConfig {
 }
 
 function normalizeRef(value: string): string {
-  return value.trim().toLowerCase().replace(/[^a-z0-9]+/g, "");
+  return value
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "");
 }
 
 function userKey(user: FacebookUser): string {
@@ -58,9 +61,12 @@ export function findFacebookPage(store: Store, ref: string | undefined): Faceboo
 function insertUser(store: Store, input: FacebookSeedUser): FacebookUser {
   const fs = getFacebookStore(store);
   const facebookId = input.id ?? nextFacebookId(store, "user");
-  const existing = fs.users.findOneBy("facebook_id", facebookId) ?? (input.email ? fs.users.findOneBy("email", input.email) : undefined);
+  const existing =
+    fs.users.findOneBy("facebook_id", facebookId) ??
+    (input.email ? fs.users.findOneBy("email", input.email) : undefined);
   if (existing) return existing;
-  const name = input.name ?? ([input.first_name, input.middle_name, input.last_name].filter(Boolean).join(" ") || "Facebook User");
+  const name =
+    input.name ?? ([input.first_name, input.middle_name, input.last_name].filter(Boolean).join(" ") || "Facebook User");
   const firstName = input.first_name ?? name.split(/\s+/)[0] ?? "Facebook";
   const lastName = input.last_name ?? name.split(/\s+/).at(-1) ?? "User";
   return fs.users.insert({
@@ -146,8 +152,11 @@ function resolveOwnerAndAuthor(
   const ownerId = ownerType === "page" ? (owner as FacebookPage).page_id : (owner as FacebookUser).facebook_id;
   const ownerName = owner.name;
 
-  const authorPage = findFacebookPage(store, refs.author_page) ?? (ownerType === "page" ? (owner as FacebookPage) : undefined);
-  const authorUser = authorPage ? undefined : findFacebookUser(store, refs.author_username ?? refs.username) ?? fs.users.all()[0];
+  const authorPage =
+    findFacebookPage(store, refs.author_page) ?? (ownerType === "page" ? (owner as FacebookPage) : undefined);
+  const authorUser = authorPage
+    ? undefined
+    : (findFacebookUser(store, refs.author_username ?? refs.username) ?? fs.users.all()[0]);
   const authorType: FacebookActorType = authorPage ? "page" : "user";
   const authorId = authorPage?.page_id ?? authorUser?.facebook_id ?? ownerId;
   const authorName = authorPage?.name ?? authorUser?.name ?? ownerName;
@@ -240,7 +249,13 @@ function insertAlbum(store: Store, input: FacebookSeedAlbum) {
 function attachmentPostFor(
   store: Store,
   refs: { page?: string; username?: string },
-  input: { objectId: string; objectType: "photo" | "video"; message?: string | null; createdTime: string; postId?: string },
+  input: {
+    objectId: string;
+    objectType: "photo" | "video";
+    message?: string | null;
+    createdTime: string;
+    postId?: string;
+  },
 ): FacebookPost | undefined {
   const fs = getFacebookStore(store);
   const existingPost = input.postId ? fs.posts.findOneBy("post_id", input.postId) : undefined;
@@ -364,7 +379,7 @@ function insertComment(store: Store, input: FacebookSeedComment) {
   const objectType = parent ? "comment" : objectTypeFor(store, targetId);
   if (!objectType) return undefined;
   const authorPage = findFacebookPage(store, input.page);
-  const authorUser = authorPage ? undefined : findFacebookUser(store, input.username) ?? fs.users.all()[0];
+  const authorUser = authorPage ? undefined : (findFacebookUser(store, input.username) ?? fs.users.all()[0]);
   if (!authorPage && !authorUser) return undefined;
   const numeric = nextFacebookId(store, "comment");
   const commentId = input.id ?? `${targetId}_${numeric}`;

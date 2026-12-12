@@ -47,11 +47,16 @@ function validClientSecret(store: Store, clientId: string | undefined, clientSec
   return Boolean(client && constantTimeSecretEqual(client.client_secret, clientSecret));
 }
 
-function clientValidationError(store: Store, clientId: string | undefined, redirectUri: string | undefined): string | null {
+function clientValidationError(
+  store: Store,
+  clientId: string | undefined,
+  redirectUri: string | undefined,
+): string | null {
   const client = findClient(store, clientId);
   if (!client) return "Invalid client_id";
   if (!redirectUri) return "Missing redirect_uri";
-  if (!matchesRedirectUri(redirectUri, client.redirect_uris)) return "Redirect URI does not match the registered callback";
+  if (!matchesRedirectUri(redirectUri, client.redirect_uris))
+    return "Redirect URI does not match the registered callback";
   return null;
 }
 
@@ -88,7 +93,14 @@ ${Object.entries({ ...fields, cancel: "1" })
   const body = `<div class="org-row"><span class="org-icon">${escapeHtml(clientName.charAt(0).toUpperCase())}</span><div><div class="org-name">${escapeHtml(clientName)}</div><div class="email">is requesting access to a Threads profile</div></div></div>
 ${buttons}${cancel}
 <div class="info-text">Choose a local seeded profile. No real Threads account is contacted.</div>`;
-  return c.html(renderCardPage("Sign in with Threads", "Authorize this application to use a local Threads profile", body, "threads"));
+  return c.html(
+    renderCardPage(
+      "Sign in with Threads",
+      "Authorize this application to use a local Threads profile",
+      body,
+      "threads",
+    ),
+  );
 }
 
 async function authorize(c: Context, ctx: ThreadsRouteContext): Promise<Response> {
@@ -99,10 +111,14 @@ async function authorize(c: Context, ctx: ThreadsRouteContext): Promise<Response
   const state = url.searchParams.get("state") ?? undefined;
   const scope = url.searchParams.get("scope") ?? "";
 
-  if (responseType !== "code") return authErrorPage(c, "Unsupported response_type. Threads supports response_type=code.");
+  if (responseType !== "code")
+    return authErrorPage(c, "Unsupported response_type. Threads supports response_type=code.");
   const validationError = clientValidationError(ctx.store, clientId, redirectUri);
   if (validationError) return authErrorPage(c, validationError);
-  const scopes = scope.split(/[\s,]+/).map((item) => item.trim()).filter(Boolean);
+  const scopes = scope
+    .split(/[\s,]+/)
+    .map((item) => item.trim())
+    .filter(Boolean);
   if (!scopes.includes("threads_basic")) return authErrorPage(c, "The threads_basic scope is required.");
   const unknownScopes = scopes.filter((item) => !DEFAULT_THREADS_SCOPES.includes(item));
   if (unknownScopes.length) return authErrorPage(c, `Unsupported scope: ${unknownScopes[0]}`);
@@ -210,7 +226,13 @@ async function exchangeLongLived(c: Context, ctx: ThreadsRouteContext): Promise<
   if (!record || record.type !== "user" || record.expires_at <= Date.now()) {
     return oauthError(c, "Invalid OAuth access token.");
   }
-  if (!validClientSecret(ctx.store, record.client_id, typeof params.client_secret === "string" ? params.client_secret : undefined)) {
+  if (
+    !validClientSecret(
+      ctx.store,
+      record.client_id,
+      typeof params.client_secret === "string" ? params.client_secret : undefined,
+    )
+  ) {
     return oauthError(c, "Invalid client_secret");
   }
   const user = getThreadsStore(ctx.store).users.findOneBy("threads_id", record.user_threads_id);

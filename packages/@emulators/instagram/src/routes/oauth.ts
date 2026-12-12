@@ -47,11 +47,16 @@ function validClientSecret(store: Store, clientId: string | undefined, clientSec
   return Boolean(client && constantTimeSecretEqual(client.client_secret, clientSecret));
 }
 
-function clientValidationError(store: Store, clientId: string | undefined, redirectUri: string | undefined): string | null {
+function clientValidationError(
+  store: Store,
+  clientId: string | undefined,
+  redirectUri: string | undefined,
+): string | null {
   const client = findClient(store, clientId);
   if (!client) return "Invalid client_id";
   if (!redirectUri) return "Missing redirect_uri";
-  if (!matchesRedirectUri(redirectUri, client.redirect_uris)) return "Redirect URI does not match the registered callback";
+  if (!matchesRedirectUri(redirectUri, client.redirect_uris))
+    return "Redirect URI does not match the registered callback";
   return null;
 }
 
@@ -88,7 +93,14 @@ ${Object.entries({ ...fields, cancel: "1" })
   const body = `<div class="org-row"><span class="org-icon">${escapeHtml(clientName.charAt(0).toUpperCase())}</span><div><div class="org-name">${escapeHtml(clientName)}</div><div class="email">is requesting access to an Instagram profile</div></div></div>
 ${buttons}${cancel}
 <div class="info-text">Choose a local seeded profile. No real Instagram account is contacted.</div>`;
-  return c.html(renderCardPage("Sign in with Instagram", "Authorize this application to use a local Instagram profile", body, "instagram"));
+  return c.html(
+    renderCardPage(
+      "Sign in with Instagram",
+      "Authorize this application to use a local Instagram profile",
+      body,
+      "instagram",
+    ),
+  );
 }
 
 async function authorize(c: Context, ctx: InstagramRouteContext): Promise<Response> {
@@ -99,10 +111,14 @@ async function authorize(c: Context, ctx: InstagramRouteContext): Promise<Respon
   const state = url.searchParams.get("state") ?? undefined;
   const scope = url.searchParams.get("scope") ?? "";
 
-  if (responseType !== "code") return authErrorPage(c, "Unsupported response_type. Instagram supports response_type=code.");
+  if (responseType !== "code")
+    return authErrorPage(c, "Unsupported response_type. Instagram supports response_type=code.");
   const validationError = clientValidationError(ctx.store, clientId, redirectUri);
   if (validationError) return authErrorPage(c, validationError);
-  const scopes = scope.split(/[\s,]+/).map((item) => item.trim()).filter(Boolean);
+  const scopes = scope
+    .split(/[\s,]+/)
+    .map((item) => item.trim())
+    .filter(Boolean);
   if (!scopes.includes("instagram_business_basic") && !scopes.includes("instagram_basic")) {
     return authErrorPage(c, "The instagram_business_basic or instagram_basic scope is required.");
   }
@@ -216,7 +232,13 @@ async function exchangeLongLived(c: Context, ctx: InstagramRouteContext): Promis
   if (!record || record.type !== "user" || record.expires_at <= Date.now()) {
     return oauthError(c, "Invalid OAuth access token.");
   }
-  if (!validClientSecret(ctx.store, record.client_id, typeof params.client_secret === "string" ? params.client_secret : undefined)) {
+  if (
+    !validClientSecret(
+      ctx.store,
+      record.client_id,
+      typeof params.client_secret === "string" ? params.client_secret : undefined,
+    )
+  ) {
     return oauthError(c, "Invalid client_secret");
   }
   const user = getInstagramStore(ctx.store).users.findOneBy("instagram_id", record.user_instagram_id);

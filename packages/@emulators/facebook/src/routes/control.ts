@@ -37,12 +37,7 @@ function table(rows: Array<Record<string, unknown>>, columns: string[]): string 
   if (!rows.length) return `<div class="empty">No records</div>`;
   const head = columns.map((column) => `<th>${escapeHtml(column)}</th>`).join("");
   const body = rows
-    .map(
-      (row) =>
-        `<tr>${columns
-          .map((column) => `<td>${escapeHtml(String(row[column] ?? ""))}</td>`)
-          .join("")}</tr>`,
-    )
+    .map((row) => `<tr>${columns.map((column) => `<td>${escapeHtml(String(row[column] ?? ""))}</td>`).join("")}</tr>`)
     .join("");
   return `<div class="inspector-scroll"><table class="inspector-table"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
 }
@@ -71,8 +66,20 @@ function inspectorBody(store: Store, webhooks: WebhookDispatcher, tab: string): 
       ["post_id", "owner", "author", "message", "is_published", "created_time"],
     )}<h2>Photos and videos</h2>${table(
       [
-        ...fs.photos.all().map((item) => ({ id: item.photo_id, kind: "photo", owner: item.owner_id, post_id: item.post_id, caption: item.name })),
-        ...fs.videos.all().map((item) => ({ id: item.video_id, kind: "video", owner: item.owner_id, post_id: item.post_id, caption: item.description })),
+        ...fs.photos.all().map((item) => ({
+          id: item.photo_id,
+          kind: "photo",
+          owner: item.owner_id,
+          post_id: item.post_id,
+          caption: item.name,
+        })),
+        ...fs.videos.all().map((item) => ({
+          id: item.video_id,
+          kind: "video",
+          owner: item.owner_id,
+          post_id: item.post_id,
+          caption: item.description,
+        })),
       ],
       ["id", "kind", "owner", "post_id", "caption"],
     )}<h2>Comments</h2>${table(

@@ -118,7 +118,11 @@ function fieldList(c: Context<AppEnv>): string[] | undefined {
   return parseFields(c.req.query("fields"));
 }
 
-function requireObjectFields(c: Context<AppEnv>, requested: string[] | undefined, allowed: Set<string>): Response | null {
+function requireObjectFields(
+  c: Context<AppEnv>,
+  requested: string[] | undefined,
+  allowed: Set<string>,
+): Response | null {
   if (!requested) return null;
   const invalid = requested.find((field) => !allowed.has(field) && field !== "id");
   return invalid ? invalidParameterError(c, `Invalid field: ${invalid}`) : null;
@@ -186,7 +190,9 @@ function visibleMedia(ctx: ThreadsApiContext, media: ThreadsMedia): boolean {
 }
 
 function compareChronological(a: ThreadsMedia, b: ThreadsMedia, reverse: boolean): number {
-  const timeDiff = reverse ? parseTime(b.timestamp) - parseTime(a.timestamp) : parseTime(a.timestamp) - parseTime(b.timestamp);
+  const timeDiff = reverse
+    ? parseTime(b.timestamp) - parseTime(a.timestamp)
+    : parseTime(a.timestamp) - parseTime(b.timestamp);
   return timeDiff || (reverse ? b.id - a.id : a.id - b.id);
 }
 
@@ -222,7 +228,10 @@ function serializePage(
 function updateMentionedKeywords(user: ThreadsUser, query: string): void {
   const normalized = query.trim().slice(0, 100);
   if (!normalized) return;
-  user.recently_searched_keywords = [normalized, ...user.recently_searched_keywords.filter((item) => item !== normalized)].slice(0, 20);
+  user.recently_searched_keywords = [
+    normalized,
+    ...user.recently_searched_keywords.filter((item) => item !== normalized),
+  ].slice(0, 20);
 }
 
 async function getObject(c: Context<AppEnv>, ctx: ThreadsApiContext): Promise<Response> {
@@ -326,7 +335,9 @@ function validateContainerParams(
     return { error: invalidParameterError(c, "A carousel container cannot itself be a carousel item.") };
   }
   if (isCarouselItem && parseBoolean(params.is_made_with_ai)) {
-    return { error: invalidParameterError(c, "Set is_made_with_ai on the parent carousel container, not on carousel items.") };
+    return {
+      error: invalidParameterError(c, "Set is_made_with_ai on the parent carousel container, not on carousel items."),
+    };
   }
 
   const text = typeof params.text === "string" ? params.text : undefined;
@@ -358,28 +369,47 @@ function validateContainerParams(
   if (typeof params.topic_tag === "string") {
     const topic = params.topic_tag;
     if (!topic.trim() || [...topic].length > 50 || topic.includes(".") || topic.includes("&")) {
-      return { error: invalidParameterError(c, "topic_tag must be 1 to 50 characters and cannot include periods or ampersands.") };
+      return {
+        error: invalidParameterError(
+          c,
+          "topic_tag must be 1 to 50 characters and cannot include periods or ampersands.",
+        ),
+      };
     }
   }
 
-  if (params.reply_control !== undefined && !REPLY_CONTROLS.includes(String(params.reply_control) as ThreadsReplyControl)) {
-    return { error: invalidParameterError(c, "reply_control must be everyone, accounts_you_follow, mentioned_only, parent_post_author_only, or followers_only.") };
+  if (
+    params.reply_control !== undefined &&
+    !REPLY_CONTROLS.includes(String(params.reply_control) as ThreadsReplyControl)
+  ) {
+    return {
+      error: invalidParameterError(
+        c,
+        "reply_control must be everyone, accounts_you_follow, mentioned_only, parent_post_author_only, or followers_only.",
+      ),
+    };
   }
 
   const replyTo = typeof params.reply_to_id === "string" ? params.reply_to_id : undefined;
-  if (replyTo && !findMedia(ctx, replyTo)) return { error: invalidParameterError(c, "reply_to_id must identify an existing Threads media object.") };
+  if (replyTo && !findMedia(ctx, replyTo))
+    return { error: invalidParameterError(c, "reply_to_id must identify an existing Threads media object.") };
   const quotePost = typeof params.quote_post_id === "string" ? params.quote_post_id : undefined;
-  if (quotePost && !findMedia(ctx, quotePost)) return { error: invalidParameterError(c, "quote_post_id must identify an existing Threads media object.") };
-  if (replyTo && quotePost) return { error: invalidParameterError(c, "A post cannot be both a reply and a quote post.") };
+  if (quotePost && !findMedia(ctx, quotePost))
+    return { error: invalidParameterError(c, "quote_post_id must identify an existing Threads media object.") };
+  if (replyTo && quotePost)
+    return { error: invalidParameterError(c, "A post cannot be both a reply and a quote post.") };
 
   if (params.location_id !== undefined) {
     const location = getThreadsStore(ctx.store).locations.findOneBy("location_id", String(params.location_id));
-    if (!location) return { error: invalidParameterError(c, "location_id must identify an existing Threads location.") };
+    if (!location)
+      return { error: invalidParameterError(c, "location_id must identify an existing Threads location.") };
   }
 
   const countryCodes = stringListParam(params.allowlisted_country_codes);
   if (countryCodes.some((code) => !/^[A-Z]{2}$/.test(code))) {
-    return { error: invalidParameterError(c, "allowlisted_country_codes must use uppercase ISO 3166-1 alpha-2 country codes.") };
+    return {
+      error: invalidParameterError(c, "allowlisted_country_codes must use uppercase ISO 3166-1 alpha-2 country codes."),
+    };
   }
 
   if (parseBoolean(params.is_ghost_post) && parseBoolean(params.enable_reply_approvals)) {
@@ -390,11 +420,17 @@ function validateContainerParams(
   }
 
   const gifAttachment = parseJsonValue(params.gif_attachment);
-  if (gifAttachment !== undefined && (typeof gifAttachment !== "object" || gifAttachment === null || Array.isArray(gifAttachment))) {
+  if (
+    gifAttachment !== undefined &&
+    (typeof gifAttachment !== "object" || gifAttachment === null || Array.isArray(gifAttachment))
+  ) {
     return { error: invalidParameterError(c, "gif_attachment must be an object with gif_id and provider fields.") };
   }
   const pollAttachment = parseJsonValue(params.poll_attachment);
-  if (pollAttachment !== undefined && (typeof pollAttachment !== "object" || pollAttachment === null || Array.isArray(pollAttachment))) {
+  if (
+    pollAttachment !== undefined &&
+    (typeof pollAttachment !== "object" || pollAttachment === null || Array.isArray(pollAttachment))
+  ) {
     return { error: invalidParameterError(c, "poll_attachment must be an object.") };
   }
 
@@ -413,14 +449,21 @@ function validateContainerParams(
         return { error: invalidParameterError(c, `Carousel child container ${childId} was not found.`) };
       }
       if (!parseBoolean(child.creation_params.is_carousel_item)) {
-        return { error: invalidParameterError(c, `Carousel child container ${childId} was not created with is_carousel_item=true.`) };
+        return {
+          error: invalidParameterError(
+            c,
+            `Carousel child container ${childId} was not created with is_carousel_item=true.`,
+          ),
+        };
       }
       if (!["IMAGE", "VIDEO"].includes(child.media_type)) {
         return { error: invalidParameterError(c, "Carousel children must be images or videos.") };
       }
       const status = containerStatus(child, processingMs(ctx));
       if (["PUBLISHED", "ERROR", "EXPIRED"].includes(status)) {
-        return { error: invalidParameterError(c, `Carousel child container ${childId} cannot be reused or is unavailable.`) };
+        return {
+          error: invalidParameterError(c, `Carousel child container ${childId} cannot be reused or is unavailable.`),
+        };
       }
     }
   }
@@ -439,11 +482,7 @@ function buildPermalink(username: string, shortcode: string): string {
   return `https://www.threads.com/@${username}/post/${shortcode}`;
 }
 
-function publishContainer(
-  ctx: ThreadsApiContext,
-  user: ThreadsUser,
-  container: ThreadsContainer,
-): ThreadsMedia {
+function publishContainer(ctx: ThreadsApiContext, user: ThreadsUser, container: ThreadsContainer): ThreadsMedia {
   const ts = getThreadsStore(ctx.store);
   const params = container.creation_params;
   const shortcode = randomShortcode();
@@ -468,7 +507,12 @@ function publishContainer(
         : container.media_type === "VIDEO"
           ? String(params.video_url)
           : null,
-    thumbnail_url: container.media_type === "VIDEO" ? (typeof params.thumbnail_url === "string" ? params.thumbnail_url : String(params.video_url ?? "")) : null,
+    thumbnail_url:
+      container.media_type === "VIDEO"
+        ? typeof params.thumbnail_url === "string"
+          ? params.thumbnail_url
+          : String(params.video_url ?? "")
+        : null,
     permalink: buildPermalink(user.username, shortcode),
     shortcode,
     child_media_ids: [],
@@ -482,7 +526,12 @@ function publishContainer(
         : typeof params.link_attachment_url === "string"
           ? params.link_attachment_url
           : firstUrl(typeof params.text === "string" ? params.text : null),
-    gif_url: typeof params.gif_attachment === "string" ? params.gif_attachment : typeof params.gif_url === "string" ? params.gif_url : null,
+    gif_url:
+      typeof params.gif_attachment === "string"
+        ? params.gif_attachment
+        : typeof params.gif_url === "string"
+          ? params.gif_url
+          : null,
     poll_attachment: (parseJsonValue(params.poll_attachment) as ThreadsMedia["poll_attachment"]) ?? null,
     topic_tag: typeof params.topic_tag === "string" ? params.topic_tag : null,
     is_spoiler_media: parseBoolean(params.is_spoiler_media),
@@ -494,14 +543,19 @@ function publishContainer(
     replied_to_id: repliedTo?.media_id ?? null,
     is_reply: Boolean(repliedTo),
     hide_status: "NOT_HUSHED",
-    reply_audience: (typeof params.reply_control === "string" ? params.reply_control : "everyone") as ThreadsReplyControl,
-    reply_approval_status: repliedTo?.enable_reply_approvals && repliedTo.owner_threads_id !== user.threads_id ? "pending" : "approved",
+    reply_audience: (typeof params.reply_control === "string"
+      ? params.reply_control
+      : "everyone") as ThreadsReplyControl,
+    reply_approval_status:
+      repliedTo?.enable_reply_approvals && repliedTo.owner_threads_id !== user.threads_id ? "pending" : "approved",
     enable_reply_approvals: parseBoolean(params.enable_reply_approvals),
     is_ghost_post: isGhost,
     ghost_post_status: isGhost ? "ACTIVE" : null,
     ghost_post_expiration_timestamp: ghostExpiration,
     is_made_with_ai: parseBoolean(params.is_made_with_ai),
-    allowlisted_country_codes: splitCommaList(typeof params.allowlisted_country_codes === "string" ? params.allowlisted_country_codes : undefined),
+    allowlisted_country_codes: splitCommaList(
+      typeof params.allowlisted_country_codes === "string" ? params.allowlisted_country_codes : undefined,
+    ),
     views: 0,
     likes: 0,
     reposts: 0,
@@ -527,7 +581,8 @@ function publishContainer(
         media_product_type: "THREADS",
         media_type: normalizeMediaTypeForPublish(childContainer.media_type) as ThreadsMedia["media_type"],
         text: typeof childParams.text === "string" ? childParams.text : null,
-        media_url: childContainer.media_type === "IMAGE" ? String(childParams.image_url) : String(childParams.video_url),
+        media_url:
+          childContainer.media_type === "IMAGE" ? String(childParams.image_url) : String(childParams.video_url),
         thumbnail_url: childContainer.media_type === "VIDEO" ? String(childParams.video_url) : null,
         permalink: buildPermalink(user.username, childShortcode),
         shortcode: childShortcode,
@@ -664,13 +719,17 @@ async function publish(c: Context<AppEnv>, ctx: ThreadsApiContext): Promise<Resp
     return invalidParameterError(c, "creation_id must identify a media container owned by the authenticated user.");
   }
   if (container.published_media_id) return c.json({ id: container.published_media_id });
-  if (typeof container.creation_params.reply_to_id === "string" && !result.auth.scopes.includes("threads_manage_replies")) {
+  if (
+    typeof container.creation_params.reply_to_id === "string" &&
+    !result.auth.scopes.includes("threads_manage_replies")
+  ) {
     return permissionError(c, "threads_manage_replies");
   }
 
   const status = containerStatus(container, processingMs(ctx));
   if (status === "IN_PROGRESS") return invalidParameterError(c, "The media container is still being processed.");
-  if (status === "ERROR") return invalidParameterError(c, container.error_message ?? "The media container failed to process.");
+  if (status === "ERROR")
+    return invalidParameterError(c, container.error_message ?? "The media container failed to process.");
   if (status === "EXPIRED") return invalidParameterError(c, "The media container has expired.");
 
   const isReply = typeof container.creation_params.reply_to_id === "string";
@@ -694,7 +753,9 @@ async function publishingLimit(c: Context<AppEnv>, ctx: ThreadsApiContext): Prom
     return metaError(c, 403, "You can only inspect your own publishing limit.", { type: "OAuthException", code: 10 });
   }
   const cutoff = dayCutoff();
-  const deletes = getDeleteEvents(ctx.store).filter((event) => event.owner_threads_id === target.threads_id && event.at >= cutoff).length;
+  const deletes = getDeleteEvents(ctx.store).filter(
+    (event) => event.owner_threads_id === target.threads_id && event.at >= cutoff,
+  ).length;
   const locationSearches = getLocationSearchEvents(ctx.store).filter(
     (event) => event.user_threads_id === target.threads_id && event.at >= cutoff,
   ).length;
@@ -743,7 +804,12 @@ async function listMentions(c: Context<AppEnv>, ctx: ThreadsApiContext): Promise
   const needle = `@${target.username.toLowerCase()}`;
   let items = getThreadsStore(ctx.store)
     .media.all()
-    .filter((item) => visibleMedia(ctx, item) && item.owner_threads_id !== target.threads_id && (item.text ?? "").toLowerCase().includes(needle));
+    .filter(
+      (item) =>
+        visibleMedia(ctx, item) &&
+        item.owner_threads_id !== target.threads_id &&
+        (item.text ?? "").toLowerCase().includes(needle),
+    );
   items = filterSinceUntil(sortNewest(items), (item) => item.timestamp, c);
   return serializePage(c, ctx, items, result.user);
 }
@@ -833,11 +899,15 @@ async function manageReply(c: Context<AppEnv>, ctx: ThreadsApiContext): Promise<
   if (result instanceof Response) return result;
   const reply = mediaOr404(c, ctx);
   if (reply instanceof Response) return reply;
-  if (!reply.is_reply || !reply.replied_to_id) return invalidParameterError(c, "manage_reply requires a Threads reply ID.");
+  if (!reply.is_reply || !reply.replied_to_id)
+    return invalidParameterError(c, "manage_reply requires a Threads reply ID.");
   const parent = findMedia(ctx, reply.replied_to_id);
   if (!parent) return notFoundError(c);
   if (parent.owner_threads_id !== result.user.threads_id) {
-    return metaError(c, 403, "Only the parent post owner can hide or unhide this reply.", { type: "OAuthException", code: 10 });
+    return metaError(c, 403, "Only the parent post owner can hide or unhide this reply.", {
+      type: "OAuthException",
+      code: 10,
+    });
   }
   const params = await readParams(c);
   if (params.hide === undefined) return invalidParameterError(c, "hide is required.");
@@ -856,11 +926,15 @@ async function managePendingReply(c: Context<AppEnv>, ctx: ThreadsApiContext): P
   if (result instanceof Response) return result;
   const reply = mediaOr404(c, ctx);
   if (reply instanceof Response) return reply;
-  if (!reply.is_reply || !reply.replied_to_id) return invalidParameterError(c, "manage_pending_reply requires a Threads reply ID.");
+  if (!reply.is_reply || !reply.replied_to_id)
+    return invalidParameterError(c, "manage_pending_reply requires a Threads reply ID.");
   const parent = findMedia(ctx, reply.replied_to_id);
   if (!parent) return notFoundError(c);
   if (parent.owner_threads_id !== result.user.threads_id) {
-    return metaError(c, 403, "Only the parent post owner can manage pending replies.", { type: "OAuthException", code: 10 });
+    return metaError(c, 403, "Only the parent post owner can manage pending replies.", {
+      type: "OAuthException",
+      code: 10,
+    });
   }
   const params = await readParams(c);
   if (params.approve === undefined) return invalidParameterError(c, "approve is required.");
@@ -875,7 +949,8 @@ async function repost(c: Context<AppEnv>, ctx: ThreadsApiContext): Promise<Respo
   if (result instanceof Response) return result;
   const source = mediaOr404(c, ctx);
   if (source instanceof Response) return source;
-  if (countPublishedSince(ctx, result.user, false) >= 250) return rateLimitError(c, "Threads publishing limit reached.");
+  if (countPublishedSince(ctx, result.user, false) >= 250)
+    return rateLimitError(c, "Threads publishing limit reached.");
 
   const ts = getThreadsStore(ctx.store);
   const shortcode = randomShortcode();
@@ -940,7 +1015,9 @@ async function deleteMedia(c: Context<AppEnv>, ctx: ThreadsApiContext): Promise<
     });
   }
   const cutoff = dayCutoff();
-  const events = getDeleteEvents(ctx.store).filter((event) => event.owner_threads_id === result.user.threads_id && event.at >= cutoff);
+  const events = getDeleteEvents(ctx.store).filter(
+    (event) => event.owner_threads_id === result.user.threads_id && event.at >= cutoff,
+  );
   if (events.length >= 100) return rateLimitError(c, "Threads delete limit reached.");
   events.push({ owner_threads_id: result.user.threads_id, at: Date.now() });
   ctx.store.setData("threads.deleteEvents", events);
@@ -967,7 +1044,9 @@ async function deleteMedia(c: Context<AppEnv>, ctx: ThreadsApiContext): Promise<
 
 function recordProfileLookup(c: Context<AppEnv>, ctx: ThreadsApiContext, user: ThreadsUser): Response | null {
   const cutoff = dayCutoff();
-  const events = getProfileLookupEvents(ctx.store).filter((event) => event.user_threads_id === user.threads_id && event.at >= cutoff);
+  const events = getProfileLookupEvents(ctx.store).filter(
+    (event) => event.user_threads_id === user.threads_id && event.at >= cutoff,
+  );
   if (events.length >= 1000) return rateLimitError(c, "Threads profile discovery limit reached.");
   events.push({ user_threads_id: user.threads_id, at: Date.now() });
   ctx.store.setData("threads.profileLookupEvents", events);
@@ -984,7 +1063,10 @@ function profileDiscoveryCounts(ctx: ThreadsApiContext, user: ThreadsUser): Reco
     follower_count: user.followers_count,
     likes_count: posts.reduce((sum, item) => sum + item.likes, 0),
     quotes_count: posts.reduce((sum, item) => sum + item.quotes, 0),
-    replies_count: posts.reduce((sum, item) => sum + ts.media.findBy("replied_to_id", item.media_id).filter((reply) => !reply.deleted).length, 0),
+    replies_count: posts.reduce(
+      (sum, item) => sum + ts.media.findBy("replied_to_id", item.media_id).filter((reply) => !reply.deleted).length,
+      0,
+    ),
     reposts_count: posts.reduce((sum, item) => sum + item.reposts, 0),
     views_count: posts.reduce((sum, item) => sum + item.views, 0),
   };
@@ -998,7 +1080,8 @@ async function profileLookup(c: Context<AppEnv>, ctx: ThreadsApiContext): Promis
   const username = c.req.query("username")?.replace(/^@/, "");
   if (!username) return invalidParameterError(c, "username is required.");
   const user = getThreadsStore(ctx.store).users.findOneBy("username", username);
-  if (!user || user.is_private || user.followers_count < 100) return notFoundError(c, "The Threads profile was not found.");
+  if (!user || user.is_private || user.followers_count < 100)
+    return notFoundError(c, "The Threads profile was not found.");
   return c.json({
     username: user.username,
     name: user.name,
@@ -1017,7 +1100,8 @@ async function profilePosts(c: Context<AppEnv>, ctx: ThreadsApiContext): Promise
   const username = c.req.query("username")?.replace(/^@/, "");
   if (!username) return invalidParameterError(c, "username is required.");
   const user = getThreadsStore(ctx.store).users.findOneBy("username", username);
-  if (!user || user.is_private || user.followers_count < 100) return notFoundError(c, "The Threads profile was not found.");
+  if (!user || user.is_private || user.followers_count < 100)
+    return notFoundError(c, "The Threads profile was not found.");
   const childIds = carouselChildIds(ctx);
   let items = getThreadsStore(ctx.store)
     .media.findBy("owner_threads_id", user.threads_id)
@@ -1029,11 +1113,16 @@ async function profilePosts(c: Context<AppEnv>, ctx: ThreadsApiContext): Promise
 function validateSearchDates(c: Context<AppEnv>): Response | null {
   const since = parseThreadsDate(c.req.query("since"));
   const until = parseThreadsDate(c.req.query("until"));
-  if (c.req.query("since") !== undefined && since === undefined) return invalidParameterError(c, "since is not a valid datetime.");
-  if (c.req.query("until") !== undefined && until === undefined) return invalidParameterError(c, "until is not a valid datetime.");
-  if (since !== undefined && since < 1688540400000) return invalidParameterError(c, "since must be on or after the Threads launch timestamp.");
-  if (since !== undefined && until !== undefined && since >= until) return invalidParameterError(c, "since must be before until.");
-  if (until !== undefined && until > Date.now()) return invalidParameterError(c, "until must be no later than the current time.");
+  if (c.req.query("since") !== undefined && since === undefined)
+    return invalidParameterError(c, "since is not a valid datetime.");
+  if (c.req.query("until") !== undefined && until === undefined)
+    return invalidParameterError(c, "until is not a valid datetime.");
+  if (since !== undefined && since < 1688540400000)
+    return invalidParameterError(c, "since must be on or after the Threads launch timestamp.");
+  if (since !== undefined && until !== undefined && since >= until)
+    return invalidParameterError(c, "since must be before until.");
+  if (until !== undefined && until > Date.now())
+    return invalidParameterError(c, "until must be no later than the current time.");
   return null;
 }
 
@@ -1054,14 +1143,18 @@ async function keywordSearch(c: Context<AppEnv>, ctx: ThreadsApiContext): Promis
   if (dateError) return dateError;
 
   const cutoff = dayCutoff();
-  const events = getKeywordSearchEvents(ctx.store).filter((event) => event.user_threads_id === result.user.threads_id && event.at >= cutoff);
+  const events = getKeywordSearchEvents(ctx.store).filter(
+    (event) => event.user_threads_id === result.user.threads_id && event.at >= cutoff,
+  );
   if (events.length >= 2200) return rateLimitError(c, "Threads keyword search limit reached.");
   events.push({ user_threads_id: result.user.threads_id, at: Date.now() });
   ctx.store.setData("threads.keywordSearchEvents", events);
   updateMentionedKeywords(result.user, query);
 
   const normalized = query.trim().toLowerCase().replace(/^#/, "");
-  let items = getThreadsStore(ctx.store).media.all().filter((item) => visibleMedia(ctx, item) && item.reply_approval_status === "approved" && !isHidden(item));
+  let items = getThreadsStore(ctx.store)
+    .media.all()
+    .filter((item) => visibleMedia(ctx, item) && item.reply_approval_status === "approved" && !isHidden(item));
   const author = c.req.query("author_username");
   if (author) items = items.filter((item) => item.username === author.replace(/^@/, ""));
   if (mediaType) {
@@ -1069,14 +1162,22 @@ async function keywordSearch(c: Context<AppEnv>, ctx: ThreadsApiContext): Promis
     items = items.filter((item) => item.media_type === expected);
   }
   if (searchMode === "TAG") {
-    items = items.filter((item) => item.topic_tag?.toLowerCase() === normalized || (item.text ?? "").toLowerCase().includes(`#${normalized}`));
+    items = items.filter(
+      (item) =>
+        item.topic_tag?.toLowerCase() === normalized || (item.text ?? "").toLowerCase().includes(`#${normalized}`),
+    );
   } else {
-    items = items.filter((item) => (item.text ?? "").toLowerCase().includes(normalized) || item.topic_tag?.toLowerCase().includes(normalized));
+    items = items.filter(
+      (item) =>
+        (item.text ?? "").toLowerCase().includes(normalized) || item.topic_tag?.toLowerCase().includes(normalized),
+    );
   }
   items = filterSinceUntil(items, (item) => item.timestamp, c);
   items.sort((a, b) => {
     if (searchType === "RECENT") return parseTime(b.timestamp) - parseTime(a.timestamp);
-    return b.likes + b.reposts + b.views - (a.likes + a.reposts + a.views) || parseTime(b.timestamp) - parseTime(a.timestamp);
+    return (
+      b.likes + b.reposts + b.views - (a.likes + a.reposts + a.views) || parseTime(b.timestamp) - parseTime(a.timestamp)
+    );
   });
   const response = serializePage(c, ctx, items, result.user, new Set(["owner"]));
   if (!items.length) {
@@ -1099,7 +1200,9 @@ async function locationSearch(c: Context<AppEnv>, ctx: ThreadsApiContext): Promi
     return invalidParameterError(c, "latitude and longitude must be used together.");
   }
   const cutoff = dayCutoff();
-  const events = getLocationSearchEvents(ctx.store).filter((event) => event.user_threads_id === result.user.threads_id && event.at >= cutoff);
+  const events = getLocationSearchEvents(ctx.store).filter(
+    (event) => event.user_threads_id === result.user.threads_id && event.at >= cutoff,
+  );
   if (events.length >= 500) return rateLimitError(c, "Threads location search limit reached.");
   events.push({ user_threads_id: result.user.threads_id, at: Date.now() });
   ctx.store.setData("threads.locationSearchEvents", events);
@@ -1115,15 +1218,26 @@ async function locationSearch(c: Context<AppEnv>, ctx: ThreadsApiContext): Promi
   if (latitude !== undefined && longitude !== undefined) {
     const lat = Number(latitude);
     const lon = Number(longitude);
-    if (!Number.isFinite(lat) || !Number.isFinite(lon)) return invalidParameterError(c, "latitude and longitude must be numeric.");
+    if (!Number.isFinite(lat) || !Number.isFinite(lon))
+      return invalidParameterError(c, "latitude and longitude must be numeric.");
     locations = [...locations].sort((a, b) => {
-      const da = a.latitude === null || a.longitude === null ? Number.MAX_VALUE : Math.hypot(a.latitude - lat, a.longitude - lon);
-      const db = b.latitude === null || b.longitude === null ? Number.MAX_VALUE : Math.hypot(b.latitude - lat, b.longitude - lon);
+      const da =
+        a.latitude === null || a.longitude === null
+          ? Number.MAX_VALUE
+          : Math.hypot(a.latitude - lat, a.longitude - lon);
+      const db =
+        b.latitude === null || b.longitude === null
+          ? Number.MAX_VALUE
+          : Math.hypot(b.latitude - lat, b.longitude - lon);
       return da - db;
     });
   }
   const fields = fieldList(c);
-  const invalid = requireObjectFields(c, fields, new Set(["name", "address", "city", "country", "latitude", "longitude", "postal_code"]));
+  const invalid = requireObjectFields(
+    c,
+    fields,
+    new Set(["name", "address", "city", "country", "latitude", "longitude", "postal_code"]),
+  );
   if (invalid) return invalid;
   const limit = Math.max(0, Math.min(100, parseInteger(c.req.query("limit"), 25)));
   return c.json({ data: locations.slice(0, limit).map((location) => serializeThreadsLocation(location, fields)) });
@@ -1144,7 +1258,10 @@ async function mediaInsights(c: Context<AppEnv>, ctx: ThreadsApiContext): Promis
   const media = mediaOr404(c, ctx);
   if (media instanceof Response) return media;
   if (media.owner_threads_id !== result.user.threads_id) {
-    return metaError(c, 403, "You can only retrieve insights for your own media.", { type: "OAuthException", code: 10 });
+    return metaError(c, 403, "You can only retrieve insights for your own media.", {
+      type: "OAuthException",
+      code: 10,
+    });
   }
   const metricParam = c.req.query("metric") ?? "";
   const metrics = splitCommaList(metricParam);
@@ -1156,7 +1273,12 @@ async function mediaInsights(c: Context<AppEnv>, ctx: ThreadsApiContext): Promis
   return c.json({
     data: metrics.map((metric) => {
       const descriptor = MEDIA_INSIGHTS[metric];
-      const value = metric === "replies" ? getThreadsStore(ctx.store).media.findBy("replied_to_id", media.media_id).filter((item) => !item.deleted).length : Number(media[descriptor.key] ?? 0);
+      const value =
+        metric === "replies"
+          ? getThreadsStore(ctx.store)
+              .media.findBy("replied_to_id", media.media_id)
+              .filter((item) => !item.deleted).length
+          : Number(media[descriptor.key] ?? 0);
       return {
         name: metric,
         period: "lifetime",
@@ -1175,21 +1297,39 @@ async function userInsights(c: Context<AppEnv>, ctx: ThreadsApiContext): Promise
   const target = resolveUser(ctx, c.req.param("userId")!, result.user);
   if (!target) return notFoundError(c);
   if (target.threads_id !== result.user.threads_id) {
-    return metaError(c, 403, "You can only retrieve insights for your own profile.", { type: "OAuthException", code: 10 });
+    return metaError(c, 403, "You can only retrieve insights for your own profile.", {
+      type: "OAuthException",
+      code: 10,
+    });
   }
   const metrics = splitCommaList(c.req.query("metric"));
   if (!metrics.length) return invalidParameterError(c, "metric is required.");
-  const valid = new Set(["views", "likes", "replies", "reposts", "quotes", "clicks", "followers_count", "follower_demographics"]);
+  const valid = new Set([
+    "views",
+    "likes",
+    "replies",
+    "reposts",
+    "quotes",
+    "clicks",
+    "followers_count",
+    "follower_demographics",
+  ]);
   const invalidMetric = metrics.find((metric) => !valid.has(metric));
   if (invalidMetric) return invalidParameterError(c, `Invalid metric: ${invalidMetric}`);
   const since = parseThreadsDate(c.req.query("since"));
-  if (since !== undefined && since < 1712991600000) return invalidParameterError(c, "since cannot be before April 13, 2024.");
+  if (since !== undefined && since < 1712991600000)
+    return invalidParameterError(c, "since cannot be before April 13, 2024.");
 
-  const owned = getThreadsStore(ctx.store).media.findBy("owner_threads_id", target.threads_id).filter((item) => !item.deleted);
+  const owned = getThreadsStore(ctx.store)
+    .media.findBy("owner_threads_id", target.threads_id)
+    .filter((item) => !item.deleted);
   const totals: Record<string, number> = {
     views: owned.reduce((sum, item) => sum + item.views, 0),
     likes: owned.reduce((sum, item) => sum + item.likes, 0),
-    replies: owned.reduce((sum, item) => sum + getThreadsStore(ctx.store).media.findBy("replied_to_id", item.media_id).length, 0),
+    replies: owned.reduce(
+      (sum, item) => sum + getThreadsStore(ctx.store).media.findBy("replied_to_id", item.media_id).length,
+      0,
+    ),
     reposts: owned.reduce((sum, item) => sum + item.reposts, 0),
     quotes: owned.reduce((sum, item) => sum + item.quotes, 0),
     clicks: owned.reduce((sum, item) => sum + item.clicks, 0),
@@ -1234,9 +1374,7 @@ async function userInsights(c: Context<AppEnv>, ctx: ThreadsApiContext): Promise
       return {
         name: metric,
         period: "day",
-        link_total_values: totals.clicks
-          ? [{ value: totals.clicks, link_url: "https://example.com/" }]
-          : [],
+        link_total_values: totals.clicks ? [{ value: totals.clicks, link_url: "https://example.com/" }] : [],
         title: "clicks",
         description: "The number of times users clicked on a link.",
         id: `${target.threads_id}/insights/clicks/day`,
@@ -1273,7 +1411,8 @@ async function oembed(c: Context<AppEnv>, ctx: ThreadsApiContext): Promise<Respo
   const maxWidth = parseInteger(c.req.query("maxwidth"), 658);
   if (maxWidth < 320 || maxWidth > 658) return invalidParameterError(c, "maxwidth must be between 320 and 658.");
   const theme = c.req.query("theme") ?? "light";
-  if (!["light", "dark", "auto"].includes(theme)) return invalidParameterError(c, "theme must be light, dark, or auto.");
+  if (!["light", "dark", "auto"].includes(theme))
+    return invalidParameterError(c, "theme must be light, dark, or auto.");
 
   let subject: string;
   let title: string;
@@ -1334,5 +1473,4 @@ export function apiRoutes(ctx: ThreadsApiContext): void {
   route(ctx, "POST", "/:mediaId/repost", (c) => repost(c, ctx));
   route(ctx, "DELETE", "/:mediaId", (c) => deleteMedia(c, ctx));
   route(ctx, "GET", "/:mediaId/insights", (c) => mediaInsights(c, ctx));
-
 }

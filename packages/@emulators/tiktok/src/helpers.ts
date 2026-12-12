@@ -51,7 +51,16 @@ export const TIKTOK_VIDEO_FIELDS = new Set([
   "username",
 ]);
 
-export const TIKTOK_COMMENT_FIELDS = new Set(["id", "video_id", "text", "like_count", "reply_count", "parent_comment_id", "create_time", "username"]);
+export const TIKTOK_COMMENT_FIELDS = new Set([
+  "id",
+  "video_id",
+  "text",
+  "like_count",
+  "reply_count",
+  "parent_comment_id",
+  "create_time",
+  "username",
+]);
 
 export function logId(): string {
   return randomBytes(12).toString("hex");
@@ -79,16 +88,24 @@ export function randomPublishId(): string {
 
 export function splitCommaList(value: unknown): string[] {
   if (typeof value !== "string") return [];
-  return [...new Set(value.split(/[\s,]+/).map((item) => item.trim()).filter(Boolean))];
+  return [
+    ...new Set(
+      value
+        .split(/[\s,]+/)
+        .map((item) => item.trim())
+        .filter(Boolean),
+    ),
+  ];
 }
 
 export async function readParams(c: Context): Promise<Record<string, unknown>> {
-  if (["GET", "HEAD", "DELETE"].includes(c.req.method)) return Object.fromEntries(new URL(c.req.url).searchParams.entries());
+  if (["GET", "HEAD", "DELETE"].includes(c.req.method))
+    return Object.fromEntries(new URL(c.req.url).searchParams.entries());
   const contentType = c.req.header("Content-Type") ?? "";
   if (contentType.includes("application/json")) {
     try {
       const body = await c.req.json();
-      return body && typeof body === "object" && !Array.isArray(body) ? body as Record<string, unknown> : {};
+      return body && typeof body === "object" && !Array.isArray(body) ? (body as Record<string, unknown>) : {};
     } catch {
       return {};
     }
@@ -106,7 +123,10 @@ export function parseBoolean(value: unknown, fallback = false): boolean {
 }
 
 export function validBoolean(value: unknown): boolean {
-  return typeof value === "boolean" || (typeof value === "string" && ["true", "false", "1", "0", "yes", "no"].includes(value.toLowerCase()));
+  return (
+    typeof value === "boolean" ||
+    (typeof value === "string" && ["true", "false", "1", "0", "yes", "no"].includes(value.toLowerCase()))
+  );
 }
 
 export function integerParam(value: unknown): number | undefined {
@@ -115,14 +135,22 @@ export function integerParam(value: unknown): number | undefined {
   return undefined;
 }
 
-export function selectedFields<T extends Record<string, unknown>>(object: T, fields: string[] | undefined, defaults: string[]): Record<string, unknown> {
+export function selectedFields<T extends Record<string, unknown>>(
+  object: T,
+  fields: string[] | undefined,
+  defaults: string[],
+): Record<string, unknown> {
   const requested = fields?.length ? fields : defaults;
   const output: Record<string, unknown> = {};
   for (const field of requested) if (field in object) output[field] = object[field];
   return output;
 }
 
-export function serializeTikTokUser(user: TikTokUser, fields: string[] | undefined, scopes: string[]): Record<string, unknown> {
+export function serializeTikTokUser(
+  user: TikTokUser,
+  fields: string[] | undefined,
+  scopes: string[],
+): Record<string, unknown> {
   const values: Record<string, unknown> = {
     open_id: user.open_id,
     union_id: user.union_id,
@@ -138,7 +166,9 @@ export function serializeTikTokUser(user: TikTokUser, fields: string[] | undefin
     likes_count: user.likes_count,
     video_count: user.video_count,
   };
-  const visible = Object.fromEntries(Object.entries(values).filter(([field]) => scopes.includes(USER_FIELD_SCOPES[field] ?? field)));
+  const visible = Object.fromEntries(
+    Object.entries(values).filter(([field]) => scopes.includes(USER_FIELD_SCOPES[field] ?? field)),
+  );
   return selectedFields(visible, fields, ["open_id", "union_id", "avatar_url", "display_name"]);
 }
 

@@ -15,7 +15,12 @@ function setup(config?: ThreadsSeedConfig) {
   return server;
 }
 
-function api(server: Server, path: string, init: RequestInit = {}, accessToken: string | null = token): Promise<Response> {
+function api(
+  server: Server,
+  path: string,
+  init: RequestInit = {},
+  accessToken: string | null = token,
+): Promise<Response> {
   const headers = new Headers(init.headers);
   if (accessToken) headers.set("Authorization", `Bearer ${accessToken}`);
   return server.app.request(`${base}${path}`, { ...init, headers });
@@ -34,12 +39,7 @@ async function json(response: Response): Promise<any> {
 }
 
 async function createTextPost(server: Server, text: string, extra: Record<string, string> = {}, accessToken = token) {
-  const create = await api(
-    server,
-    "/v1.0/me/threads",
-    form({ media_type: "TEXT", text, ...extra }),
-    accessToken,
-  );
+  const create = await api(server, "/v1.0/me/threads", form({ media_type: "TEXT", text, ...extra }), accessToken);
   expect(create.status).toBe(200);
   const created = await json(create);
   const publish = await api(server, "/v1.0/me/threads_publish", form({ creation_id: created.id }), accessToken);
@@ -235,7 +235,11 @@ describe("Threads OAuth", () => {
     );
     expect(longLived.status).toBe(200);
     const longBody = await json(longLived);
-    expect(longBody).toEqual({ access_token: expect.stringMatching(/^THQVJ/), token_type: "bearer", expires_in: 5184000 });
+    expect(longBody).toEqual({
+      access_token: expect.stringMatching(/^THQVJ/),
+      token_type: "bearer",
+      expires_in: 5184000,
+    });
 
     const debug = await server.app.request(
       `${base}/debug_token?access_token=${encodeURIComponent(longBody.access_token)}&input_token=${encodeURIComponent(longBody.access_token)}`,
@@ -383,7 +387,10 @@ describe("Threads replies, moderation, deletion, and reposts", () => {
     const replyId = await createTextPost(server, "first reply", { reply_to_id: rootId });
     const nestedId = await createTextPost(server, "nested reply", { reply_to_id: replyId });
 
-    const replies = await api(server, `/v1.0/${rootId}/replies?fields=id,text,is_reply,root_post,replied_to,is_reply_owned_by_me`);
+    const replies = await api(
+      server,
+      `/v1.0/${rootId}/replies?fields=id,text,is_reply,root_post,replied_to,is_reply_owned_by_me`,
+    );
     const repliesBody = await json(replies);
     expect(repliesBody.data.map((item: any) => item.id)).toEqual([replyId]);
     expect(repliesBody.data[0]).toMatchObject({
@@ -412,7 +419,10 @@ describe("Threads replies, moderation, deletion, and reposts", () => {
     const visible = await api(server, `/v1.0/${rootId}/replies?fields=id,text`);
     expect((await json(visible)).data).toEqual([]);
 
-    const pending = await api(server, `/v1.0/${rootId}/pending_replies?fields=id,text,reply_approval_status,hide_status`);
+    const pending = await api(
+      server,
+      `/v1.0/${rootId}/pending_replies?fields=id,text,reply_approval_status,hide_status`,
+    );
     const pendingBody = await json(pending);
     expect(pendingBody.data).toEqual([
       expect.objectContaining({ id: pendingReply, reply_approval_status: "pending", hide_status: "NOT_HUSHED" }),
@@ -510,7 +520,10 @@ describe("Threads discovery, pagination, insights, oEmbed, quotas, and reset", (
 
   it("searches locations by text and reads location objects", async () => {
     const server = setup();
-    const search = await api(server, "/v1.0/location_search?q=menlo&fields=id,name,address,city,country,latitude,longitude,postal_code");
+    const search = await api(
+      server,
+      "/v1.0/location_search?q=menlo&fields=id,name,address,city,country,latitude,longitude,postal_code",
+    );
     const body = await json(search);
     expect(body.data[0]).toMatchObject({
       id: "106000000000001",
@@ -545,7 +558,13 @@ describe("Threads discovery, pagination, insights, oEmbed, quotas, and reset", (
     const response = await api(server, `/v1.0/oembed?url=${url}&maxwidth=500&theme=dark`);
     expect(response.status).toBe(200);
     const body = await json(response);
-    expect(body).toMatchObject({ provider_name: "Threads", provider_url: "https://www.threads.com/", type: "rich", version: "1.0", width: 500 });
+    expect(body).toMatchObject({
+      provider_name: "Threads",
+      provider_url: "https://www.threads.com/",
+      type: "rich",
+      version: "1.0",
+      width: 500,
+    });
     expect(body.html).toContain("threads-embed");
   });
 

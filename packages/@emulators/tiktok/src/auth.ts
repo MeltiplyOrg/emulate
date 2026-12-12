@@ -63,7 +63,8 @@ export function rotateRefreshToken(
   const refreshTokens = getRefreshTokens(store);
   const oldAccessToken = refreshTokens.get(refreshToken);
   const oldRecord = oldAccessToken ? accessTokens.get(oldAccessToken) : undefined;
-  if (!oldAccessToken || !oldRecord || oldRecord.revoked || (oldRecord.refresh_expires_at ?? 0) <= Date.now()) return null;
+  if (!oldAccessToken || !oldRecord || oldRecord.revoked || (oldRecord.refresh_expires_at ?? 0) <= Date.now())
+    return null;
   const user = getTikTokStore(store).users.findOneBy("open_id", oldRecord.open_id ?? "");
   if (!user) return null;
   oldRecord.revoked = true;
@@ -106,7 +107,8 @@ export function revokeTikTokToken(store: Store, token: string): boolean {
 
 export function resolveTikTokAuth(c: Context, store: Store): TikTokAuthContext | null {
   const authHeader = c.req.header("Authorization");
-  const token = c.get("authToken") ?? authHeader?.replace(/^(Bearer|OAuth|token)\s+/i, "").trim() ?? c.req.query("access_token");
+  const token =
+    c.get("authToken") ?? authHeader?.replace(/^(Bearer|OAuth|token)\s+/i, "").trim() ?? c.req.query("access_token");
   if (!token) return null;
   const fs = getTikTokStore(store);
   const record = getAccessTokens(store).get(token);
@@ -127,8 +129,9 @@ export function resolveTikTokAuth(c: Context, store: Store): TikTokAuthContext |
 
   const authLogin = c.get("authUser")?.login;
   const user =
-    (authLogin ? fs.users.all().find((candidate) => candidate.username === authLogin || candidate.open_id === authLogin) : undefined) ??
-    fs.users.all()[0];
+    (authLogin
+      ? fs.users.all().find((candidate) => candidate.username === authLogin || candidate.open_id === authLogin)
+      : undefined) ?? fs.users.all()[0];
   if (!user) return null;
   return {
     token,

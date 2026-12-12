@@ -14,7 +14,12 @@ export { issueUserToken, issueClientToken, resolveTikTokAuth } from "./auth.js";
 export { buildDefaultTikTokConfig } from "./defaults.js";
 export { applyTikTokConfig, getTikTokSeedConfig, seedTikTokFromConfig, syncTikTokWebhooks } from "./seed.js";
 
-export function seedFromConfig(store: Store, _baseUrl: string, config: TikTokSeedConfig, webhooks?: WebhookDispatcher): void {
+export function seedFromConfig(
+  store: Store,
+  _baseUrl: string,
+  config: TikTokSeedConfig,
+  webhooks?: WebhookDispatcher,
+): void {
   seedTikTokFromConfig(store, config);
   if (webhooks) syncTikTokWebhooks(store, webhooks);
 }
@@ -22,7 +27,8 @@ export function seedFromConfig(store: Store, _baseUrl: string, config: TikTokSee
 export function formatError(error: unknown, c: Context, status: number): Response {
   if (status === 404) return tiktokError(c, 404, "not_found", "The requested resource was not found");
   if (status === 401) return tiktokError(c, 401, "access_token_invalid", "Access token is invalid or expired");
-  if (status === 403) return tiktokError(c, 403, "scope_not_authorized", error instanceof Error ? error.message : "Permission denied");
+  if (status === 403)
+    return tiktokError(c, 403, "scope_not_authorized", error instanceof Error ? error.message : "Permission denied");
   return tiktokError(c, status, "internal_error", error instanceof Error ? error.message : "Internal error");
 }
 

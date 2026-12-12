@@ -58,7 +58,12 @@ export interface FacebookApiContext {
 
 const VERSION_PREFIXES = ["", "/v27.0", "/v26.0", "/v25.0", "/v24.0", "/v23.0", "/v22.0", "/v21.0"];
 
-function route(ctx: FacebookApiContext, method: "GET" | "POST" | "DELETE", path: string, handler: (c: Context<AppEnv>) => Promise<Response> | Response): void {
+function route(
+  ctx: FacebookApiContext,
+  method: "GET" | "POST" | "DELETE",
+  path: string,
+  handler: (c: Context<AppEnv>) => Promise<Response> | Response,
+): void {
   for (const prefix of VERSION_PREFIXES) ctx.app.on(method, `${prefix}${path}`, handler);
 }
 
@@ -215,7 +220,11 @@ type ResolvedObject =
   | { kind: "album"; album: FacebookAlbum }
   | { kind: "comment"; comment: FacebookComment };
 
-function resolveObject(ctx: FacebookApiContext, objectId: string, auth?: FacebookAuthContext): ResolvedObject | undefined {
+function resolveObject(
+  ctx: FacebookApiContext,
+  objectId: string,
+  auth?: FacebookAuthContext,
+): ResolvedObject | undefined {
   const fs = getFacebookStore(ctx.store);
   if (objectId === "me") {
     if (auth?.page) return { kind: "page", page: auth.page };
@@ -237,12 +246,18 @@ function resolveObject(ctx: FacebookApiContext, objectId: string, auth?: Faceboo
   const user = fs.users.findOneBy("facebook_id", objectId);
   if (user) return { kind: "user", user };
   const normalized = objectId.toLowerCase().replace(/[^a-z0-9]+/g, "");
-  const vanityPage = fs.pages.all().find((candidate) => candidate.name.toLowerCase().replace(/[^a-z0-9]+/g, "") === normalized);
+  const vanityPage = fs.pages
+    .all()
+    .find((candidate) => candidate.name.toLowerCase().replace(/[^a-z0-9]+/g, "") === normalized);
   if (vanityPage) return { kind: "page", page: vanityPage };
   return undefined;
 }
 
-function authenticate(c: Context<AppEnv>, ctx: FacebookApiContext, scope?: FacebookLogicalScope): FacebookAuthContext | Response {
+function authenticate(
+  c: Context<AppEnv>,
+  ctx: FacebookApiContext,
+  scope?: FacebookLogicalScope,
+): FacebookAuthContext | Response {
   const result = requireFacebookAuth(c, ctx.store, scope);
   if (result instanceof Response) return result;
   return result.auth;
@@ -262,7 +277,12 @@ function canPerformTask(page: FacebookPage, user: FacebookUser | null, tasks: Fa
   return tasks.some((task) => owned.includes(task));
 }
 
-function requirePageTask(c: Context<AppEnv>, page: FacebookPage, user: FacebookUser | null, tasks: FacebookPageTask[]): Response | null {
+function requirePageTask(
+  c: Context<AppEnv>,
+  page: FacebookPage,
+  user: FacebookUser | null,
+  tasks: FacebookPageTask[],
+): Response | null {
   if (!canPerformTask(page, user, tasks)) {
     return permissionError(c, `a person who can perform the ${tasks.join(" or ")} task on the Page`);
   }
@@ -275,7 +295,10 @@ function actorFor(auth: FacebookAuthContext): { type: FacebookActorType; id: str
   return null;
 }
 
-function pageCommentActor(auth: FacebookAuthContext, page: FacebookPage): { type: FacebookActorType; id: string; name: string } | null {
+function pageCommentActor(
+  auth: FacebookAuthContext,
+  page: FacebookPage,
+): { type: FacebookActorType; id: string; name: string } | null {
   if (auth.page) return { type: "page", id: auth.page.page_id, name: auth.page.name };
   if (auth.user && canPerformTask(page, auth.user, ["MODERATE", "CREATE_CONTENT"])) {
     return { type: "page", id: page.page_id, name: page.name };
@@ -292,10 +315,14 @@ function wallPostingError(c: Context<AppEnv>): Response {
 
 function owningPageForResolved(ctx: FacebookApiContext, resolved: ResolvedObject): FacebookPage | undefined {
   const fs = getFacebookStore(ctx.store);
-  if (resolved.kind === "post" && resolved.post.owner_type === "page") return fs.pages.findOneBy("page_id", resolved.post.owner_id);
-  if (resolved.kind === "photo" && resolved.photo.owner_type === "page") return fs.pages.findOneBy("page_id", resolved.photo.owner_id);
-  if (resolved.kind === "video" && resolved.video.owner_type === "page") return fs.pages.findOneBy("page_id", resolved.video.owner_id);
-  if (resolved.kind === "album" && resolved.album.owner_type === "page") return fs.pages.findOneBy("page_id", resolved.album.owner_id);
+  if (resolved.kind === "post" && resolved.post.owner_type === "page")
+    return fs.pages.findOneBy("page_id", resolved.post.owner_id);
+  if (resolved.kind === "photo" && resolved.photo.owner_type === "page")
+    return fs.pages.findOneBy("page_id", resolved.photo.owner_id);
+  if (resolved.kind === "video" && resolved.video.owner_type === "page")
+    return fs.pages.findOneBy("page_id", resolved.video.owner_id);
+  if (resolved.kind === "album" && resolved.album.owner_type === "page")
+    return fs.pages.findOneBy("page_id", resolved.album.owner_id);
   if (resolved.kind === "comment") return facebookCommentTargetPage(ctx.store, resolved.comment);
   return undefined;
 }
@@ -315,7 +342,9 @@ function validMentionId(ctx: FacebookApiContext, page: FacebookPage, id: string)
 }
 
 function userForPageScopedId(ctx: FacebookApiContext, page: FacebookPage, id: string): FacebookUser | undefined {
-  return getFacebookStore(ctx.store).users.all().find((user) => pageScopedUserId(page.id, user.id) === id);
+  return getFacebookStore(ctx.store)
+    .users.all()
+    .find((user) => pageScopedUserId(page.id, user.id) === id);
 }
 
 function getBlockedUsers(store: Store): Record<string, string[]> {
@@ -327,20 +356,31 @@ function getBlockedUsers(store: Store): Record<string, string[]> {
   return blocked;
 }
 
-function pageTokenFor(ctx: FacebookApiContext, user: FacebookUser, page: FacebookPage, auth: FacebookAuthContext): string {
-  const existing = [...getAccessTokens(ctx.store).entries()].find(([, record]) =>
-    record.type === "page" &&
-    record.user_facebook_id === user.facebook_id &&
-    record.page_id === page.page_id &&
-    record.client_id === auth.clientId &&
-    record.expires_at > Date.now(),
+function pageTokenFor(
+  ctx: FacebookApiContext,
+  user: FacebookUser,
+  page: FacebookPage,
+  auth: FacebookAuthContext,
+): string {
+  const existing = [...getAccessTokens(ctx.store).entries()].find(
+    ([, record]) =>
+      record.type === "page" &&
+      record.user_facebook_id === user.facebook_id &&
+      record.page_id === page.page_id &&
+      record.client_id === auth.clientId &&
+      record.expires_at > Date.now(),
   );
   if (existing) return existing[0];
   const longLived = auth.record?.long_lived === true;
   return issuePageToken(ctx.store, ctx.tokenMap, user, page, auth.clientId, auth.scopes, { longLived });
 }
 
-function paginatedOrError<T>(c: Context<AppEnv>, items: T[], defaultLimit = 25, maxLimit = 100): { data: T[]; paging: Record<string, unknown> } | Response {
+function paginatedOrError<T>(
+  c: Context<AppEnv>,
+  items: T[],
+  defaultLimit = 25,
+  maxLimit = 100,
+): { data: T[]; paging: Record<string, unknown> } | Response {
   try {
     return paginateFacebook(items, c, { defaultLimit, maxLimit });
   } catch (error) {
@@ -365,14 +405,10 @@ function serializePosts(ctx: FacebookApiContext, posts: FacebookPost[], c: Conte
   return c.json({ data: page.data.map((post) => serializeFacebookPost(ctx.store, post, fields)), paging: page.paging });
 }
 
-function emitFeedWebhook(
-  ctx: FacebookApiContext,
-  page: FacebookPage,
-  value: Record<string, unknown>,
-): void {
-  const subscribed = getFacebookStore(ctx.store).pageSubscriptions.findBy("page_id", page.page_id).some((subscription) =>
-    subscription.active && subscription.subscribed_fields.includes("feed"),
-  );
+function emitFeedWebhook(ctx: FacebookApiContext, page: FacebookPage, value: Record<string, unknown>): void {
+  const subscribed = getFacebookStore(ctx.store)
+    .pageSubscriptions.findBy("page_id", page.page_id)
+    .some((subscription) => subscription.active && subscription.subscribed_fields.includes("feed"));
   if (!subscribed) return;
   const now = Math.floor(Date.now() / 1000);
   const payload = {
@@ -397,7 +433,13 @@ function emitFeedWebhook(
   void ctx.webhooks.dispatch("feed", undefined, payload, "facebook");
 }
 
-function postWebhookValue(ctx: FacebookApiContext, page: FacebookPage, post: FacebookPost, verb: "add" | "edit" | "remove", item = "post"): Record<string, unknown> {
+function postWebhookValue(
+  ctx: FacebookApiContext,
+  page: FacebookPage,
+  post: FacebookPost,
+  verb: "add" | "edit" | "remove",
+  item = "post",
+): Record<string, unknown> {
   return {
     from: facebookActorReference(ctx.store, post.author_type, post.author_id, post.author_name, page),
     item,
@@ -450,7 +492,10 @@ function createPostRecord(
     created_time: created,
     updated_time: created,
     permalink_url: `https://www.facebook.com/${postId}`,
-    privacy: { value: input.ownerType === "page" ? "EVERYONE" : "SELF", description: input.ownerType === "page" ? "Public" : "Only me" },
+    privacy: {
+      value: input.ownerType === "page" ? "EVERYONE" : "SELF",
+      description: input.ownerType === "page" ? "Public" : "Only me",
+    },
     is_published: input.published ?? true,
     scheduled_publish_time: input.scheduledPublishTime ?? null,
     targeting: input.targeting ?? null,
@@ -460,7 +505,11 @@ function createPostRecord(
     object_id: input.objectId ?? null,
     object_type: input.objectType ?? null,
     status_type: input.statusType ?? (input.link ? "shared_story" : "mobile_status_update"),
-    application: client ? { id: client.client_id, name: client.name } : input.clientId ? { id: input.clientId, name: input.clientName ?? "Facebook app" } : null,
+    application: client
+      ? { id: client.client_id, name: client.name }
+      : input.clientId
+        ? { id: input.clientId, name: input.clientName ?? "Facebook app" }
+        : null,
     created_by_client_id: input.clientId ?? null,
     is_hidden: false,
     parent_id: null,
@@ -484,7 +533,12 @@ function publishPostResponse(c: Context<AppEnv>, ctx: FacebookApiContext, post: 
   return c.json({ id: post.post_id });
 }
 
-function createPagePost(c: Context<AppEnv>, ctx: FacebookApiContext, page: FacebookPage, params: Record<string, unknown>): Response {
+function createPagePost(
+  c: Context<AppEnv>,
+  ctx: FacebookApiContext,
+  page: FacebookPage,
+  params: Record<string, unknown>,
+): Response {
   const authResult = requireFacebookAuth(c, ctx.store, "pages_manage_posts");
   if (authResult instanceof Response) return authResult;
   const auth = authResult.auth;
@@ -502,20 +556,31 @@ function createPagePost(c: Context<AppEnv>, ctx: FacebookApiContext, page: Faceb
   const now = Date.now();
   const scheduled = parseScheduledPublishTime(params.scheduled_publish_time, now);
   if (params.scheduled_publish_time !== undefined && scheduled === undefined) {
-    return invalidParameterError(c, "scheduled_publish_time must be a UNIX timestamp, ISO timestamp, or strtotime-compatible relative time.");
+    return invalidParameterError(
+      c,
+      "scheduled_publish_time must be a UNIX timestamp, ISO timestamp, or strtotime-compatible relative time.",
+    );
   }
   const published = params.published === undefined ? scheduled === undefined : parseBoolean(params.published, true);
   if (!published) {
     if (!scheduled) return invalidParameterError(c, "scheduled_publish_time is required when published is false.");
     const delay = scheduled * 1000 - now;
     if (delay < 10 * 60 * 1000 || delay > 30 * 24 * 60 * 60 * 1000) {
-      return invalidParameterError(c, "The publish date must be between 10 minutes and 30 days from the time of the API request.");
+      return invalidParameterError(
+        c,
+        "The publish date must be between 10 minutes and 30 days from the time of the API request.",
+      );
     }
   }
 
   const fs = getFacebookStore(ctx.store);
   const latest = postSort(fs.posts.findBy("owner_id", page.page_id).filter((post) => !post.deleted))[0];
-  if (latest && latest.author_id === page.page_id && latest.message === (message ?? null) && latest.link === (link ?? null)) {
+  if (
+    latest &&
+    latest.author_id === page.page_id &&
+    latest.message === (message ?? null) &&
+    latest.link === (link ?? null)
+  ) {
     return duplicatePostError(c);
   }
 
@@ -537,7 +602,12 @@ function createPagePost(c: Context<AppEnv>, ctx: FacebookApiContext, page: Faceb
   return publishPostResponse(c, ctx, post);
 }
 
-function createUserPost(c: Context<AppEnv>, ctx: FacebookApiContext, user: FacebookUser, params: Record<string, unknown>): Response {
+function createUserPost(
+  c: Context<AppEnv>,
+  ctx: FacebookApiContext,
+  user: FacebookUser,
+  params: Record<string, unknown>,
+): Response {
   const authResult = requireFacebookAuth(c, ctx.store, "user_posts");
   if (authResult instanceof Response) return authResult;
   const auth = authResult.auth;
@@ -559,22 +629,29 @@ function createUserPost(c: Context<AppEnv>, ctx: FacebookApiContext, user: Faceb
   return publishPostResponse(c, ctx, post);
 }
 
-function commentTarget(ctx: FacebookApiContext, resolved: ResolvedObject): { objectType: FacebookComment["object_type"]; objectId: string; page?: FacebookPage } | undefined {
+function commentTarget(
+  ctx: FacebookApiContext,
+  resolved: ResolvedObject,
+): { objectType: FacebookComment["object_type"]; objectId: string; page?: FacebookPage } | undefined {
   const fs = getFacebookStore(ctx.store);
   if (resolved.kind === "post") {
-    const page = resolved.post.owner_type === "page" ? fs.pages.findOneBy("page_id", resolved.post.owner_id) : undefined;
+    const page =
+      resolved.post.owner_type === "page" ? fs.pages.findOneBy("page_id", resolved.post.owner_id) : undefined;
     return { objectType: "post", objectId: resolved.post.post_id, page };
   }
   if (resolved.kind === "photo") {
-    const page = resolved.photo.owner_type === "page" ? fs.pages.findOneBy("page_id", resolved.photo.owner_id) : undefined;
+    const page =
+      resolved.photo.owner_type === "page" ? fs.pages.findOneBy("page_id", resolved.photo.owner_id) : undefined;
     return { objectType: "photo", objectId: resolved.photo.photo_id, page };
   }
   if (resolved.kind === "video") {
-    const page = resolved.video.owner_type === "page" ? fs.pages.findOneBy("page_id", resolved.video.owner_id) : undefined;
+    const page =
+      resolved.video.owner_type === "page" ? fs.pages.findOneBy("page_id", resolved.video.owner_id) : undefined;
     return { objectType: "video", objectId: resolved.video.video_id, page };
   }
   if (resolved.kind === "album") {
-    const page = resolved.album.owner_type === "page" ? fs.pages.findOneBy("page_id", resolved.album.owner_id) : undefined;
+    const page =
+      resolved.album.owner_type === "page" ? fs.pages.findOneBy("page_id", resolved.album.owner_id) : undefined;
     return { objectType: "album", objectId: resolved.album.album_id, page };
   }
   if (resolved.kind === "comment") {
@@ -628,7 +705,12 @@ function createCommentRecord(
   return comment;
 }
 
-function createComment(c: Context<AppEnv>, ctx: FacebookApiContext, resolved: ResolvedObject, params: Record<string, unknown>): Response {
+function createComment(
+  c: Context<AppEnv>,
+  ctx: FacebookApiContext,
+  resolved: ResolvedObject,
+  params: Record<string, unknown>,
+): Response {
   const target = commentTarget(ctx, resolved);
   if (!target) return notFoundError(c);
   const scope = target.page ? "pages_manage_engagement" : "user_posts";
@@ -642,10 +724,12 @@ function createComment(c: Context<AppEnv>, ctx: FacebookApiContext, resolved: Re
   }
   const actor = target.page ? pageCommentActor(auth, target.page) : actorFor(auth);
   if (!actor) return wallPostingError(c);
-  const message = typeof params.message === "string" ? params.message : typeof params.text === "string" ? params.text : undefined;
+  const message =
+    typeof params.message === "string" ? params.message : typeof params.text === "string" ? params.text : undefined;
   if (!message?.trim()) return invalidParameterError(c, "message is required.");
   const attachmentUrl = typeof params.attachment_url === "string" ? params.attachment_url : undefined;
-  if (attachmentUrl && !isHttpUrl(attachmentUrl)) return invalidParameterError(c, "attachment_url must be a valid HTTP or HTTPS URL.");
+  if (attachmentUrl && !isHttpUrl(attachmentUrl))
+    return invalidParameterError(c, "attachment_url must be a valid HTTP or HTTPS URL.");
   if (target.page) {
     const mentions = mentionIds(message);
     if (mentions.length && target.page.settings.OTHERS_TAGGING_THIS_PAGE === false) {
@@ -692,9 +776,12 @@ function listComments(c: Context<AppEnv>, ctx: FacebookApiContext, resolved: Res
   const fs = getFacebookStore(ctx.store);
   const filter = c.req.query("filter") ?? "toplevel";
   if (!["toplevel", "stream"].includes(filter)) return invalidParameterError(c, "filter must be toplevel or stream.");
-  let comments = resolved.kind === "comment"
-    ? fs.comments.findBy("parent_comment_id", resolved.comment.comment_id)
-    : fs.comments.findBy("object_id", target.objectId).filter((comment) => filter === "stream" || !comment.parent_comment_id);
+  let comments =
+    resolved.kind === "comment"
+      ? fs.comments.findBy("parent_comment_id", resolved.comment.comment_id)
+      : fs.comments
+          .findBy("object_id", target.objectId)
+          .filter((comment) => filter === "stream" || !comment.parent_comment_id);
   if (filter === "stream" && resolved.kind !== "comment") {
     const top = fs.comments.findBy("object_id", target.objectId);
     const ids = new Set(top.map((comment) => comment.comment_id));
@@ -710,7 +797,11 @@ function listComments(c: Context<AppEnv>, ctx: FacebookApiContext, resolved: Res
   }
   comments = comments.filter((comment) => !comment.deleted);
   const order = c.req.query("order") === "reverse_chronological" ? "reverse_chronological" : "chronological";
-  comments.sort((a, b) => order === "chronological" ? timeMs(a.created_time) - timeMs(b.created_time) : timeMs(b.created_time) - timeMs(a.created_time));
+  comments.sort((a, b) =>
+    order === "chronological"
+      ? timeMs(a.created_time) - timeMs(b.created_time)
+      : timeMs(b.created_time) - timeMs(a.created_time),
+  );
   const page = paginatedOrError(c, comments, 25, 100);
   if (page instanceof Response) return page;
   const fields = fieldList(c);
@@ -729,7 +820,10 @@ function listComments(c: Context<AppEnv>, ctx: FacebookApiContext, resolved: Res
   return c.json(response);
 }
 
-function likeTarget(ctx: FacebookApiContext, resolved: ResolvedObject): { objectType: "post" | "photo" | "video" | "comment" | "album"; objectId: string } | undefined {
+function likeTarget(
+  ctx: FacebookApiContext,
+  resolved: ResolvedObject,
+): { objectType: "post" | "photo" | "video" | "comment" | "album"; objectId: string } | undefined {
   if (resolved.kind === "post") return { objectType: "post", objectId: resolved.post.post_id };
   if (resolved.kind === "photo") return { objectType: "photo", objectId: resolved.photo.photo_id };
   if (resolved.kind === "video") return { objectType: "video", objectId: resolved.video.video_id };
@@ -744,7 +838,9 @@ function listLikes(c: Context<AppEnv>, ctx: FacebookApiContext, resolved: Resolv
   const owningPage = owningPageForResolved(ctx, resolved);
   const authResult = requireFacebookAuth(c, ctx.store, owningPage ? "pages_read_engagement" : "user_posts");
   if (authResult instanceof Response) return authResult;
-  const likes = getFacebookStore(ctx.store).likes.findBy("object_id", target.objectId).filter((like) => like.object_type === target.objectType);
+  const likes = getFacebookStore(ctx.store)
+    .likes.findBy("object_id", target.objectId)
+    .filter((like) => like.object_type === target.objectType);
   const page = paginatedOrError(c, likes, 25, 100);
   if (page instanceof Response) return page;
   const response: Record<string, unknown> = {
@@ -757,7 +853,9 @@ function listLikes(c: Context<AppEnv>, ctx: FacebookApiContext, resolved: Resolv
 
 function updateLikeCounts(ctx: FacebookApiContext, target: { objectType: string; objectId: string }): void {
   const fs = getFacebookStore(ctx.store);
-  const count = fs.likes.findBy("object_id", target.objectId).filter((like) => like.object_type === target.objectType).length;
+  const count = fs.likes
+    .findBy("object_id", target.objectId)
+    .filter((like) => like.object_type === target.objectType).length;
   if (target.objectType === "comment") {
     const comment = fs.comments.findOneBy("comment_id", target.objectId);
     if (comment) fs.comments.update(comment.id, { like_count: count });
@@ -778,7 +876,9 @@ function createLike(c: Context<AppEnv>, ctx: FacebookApiContext, resolved: Resol
   const fs = getFacebookStore(ctx.store);
   const existing = fs.likes
     .findBy("object_id", target.objectId)
-    .find((like) => like.object_type === target.objectType && like.actor_type === actor.type && like.actor_id === actor.id);
+    .find(
+      (like) => like.object_type === target.objectType && like.actor_type === actor.type && like.actor_id === actor.id,
+    );
   if (!existing) {
     fs.likes.insert({
       object_type: target.objectType,
@@ -804,14 +904,21 @@ function deleteLike(c: Context<AppEnv>, ctx: FacebookApiContext, resolved: Resol
   const fs = getFacebookStore(ctx.store);
   const existing = fs.likes
     .findBy("object_id", target.objectId)
-    .find((like) => like.object_type === target.objectType && like.actor_type === actor.type && like.actor_id === actor.id);
+    .find(
+      (like) => like.object_type === target.objectType && like.actor_type === actor.type && like.actor_id === actor.id,
+    );
   if (!existing) return invalidParameterError(c, "The object has not been liked by this profile.");
   fs.likes.delete(existing.id);
   updateLikeCounts(ctx, target);
   return c.json({ success: true });
 }
 
-function createPhoto(c: Context<AppEnv>, ctx: FacebookApiContext, owner: ResolvedObject & { kind: "user" | "page" }, params: Record<string, unknown>): Response {
+function createPhoto(
+  c: Context<AppEnv>,
+  ctx: FacebookApiContext,
+  owner: ResolvedObject & { kind: "user" | "page" },
+  params: Record<string, unknown>,
+): Response {
   const isPage = owner.kind === "page";
   const scope = isPage ? "pages_manage_posts" : "user_photos";
   const authResult = requireFacebookAuth(c, ctx.store, scope);
@@ -823,13 +930,22 @@ function createPhoto(c: Context<AppEnv>, ctx: FacebookApiContext, owner: Resolve
   } else if (!auth.user || auth.user.facebook_id !== owner.user.facebook_id) {
     return permissionError(c, "user_photos");
   }
-  const url = typeof params.url === "string" ? params.url : typeof params.source === "string" ? params.source : undefined;
+  const url =
+    typeof params.url === "string" ? params.url : typeof params.source === "string" ? params.source : undefined;
   if (!url || !isHttpUrl(url)) return invalidParameterError(c, "url must be a valid HTTP or HTTPS photo URL.");
-  const caption = typeof params.caption === "string" ? params.caption : typeof params.message === "string" ? params.message : typeof params.name === "string" ? params.name : undefined;
+  const caption =
+    typeof params.caption === "string"
+      ? params.caption
+      : typeof params.message === "string"
+        ? params.message
+        : typeof params.name === "string"
+          ? params.name
+          : undefined;
   const noStory = parseBoolean(params.no_story, false);
   const albumId = typeof params.album_id === "string" ? params.album_id : undefined;
   const fs = getFacebookStore(ctx.store);
-  if (albumId && !fs.albums.findOneBy("album_id", albumId)) return invalidParameterError(c, "album_id does not reference an existing album.");
+  if (albumId && !fs.albums.findOneBy("album_id", albumId))
+    return invalidParameterError(c, "album_id does not reference an existing album.");
   const actor = isPage
     ? { type: "page" as const, id: owner.page.page_id, name: owner.page.name }
     : { type: "user" as const, id: owner.user.facebook_id, name: owner.user.name };
@@ -876,18 +992,32 @@ function createPhoto(c: Context<AppEnv>, ctx: FacebookApiContext, owner: Resolve
       clientId: auth.clientId,
     });
     fs.photos.update(photo.id, { post_id: post.post_id });
-    if (isPage) emitFeedWebhook(ctx, owner.page, { ...postWebhookValue(ctx, owner.page, post, "add", "photo"), photo_id: photo.photo_id });
+    if (isPage)
+      emitFeedWebhook(ctx, owner.page, {
+        ...postWebhookValue(ctx, owner.page, post, "add", "photo"),
+        photo_id: photo.photo_id,
+      });
   }
   if (albumId) {
     const album = fs.albums.findOneBy("album_id", albumId);
-    if (album) fs.albums.update(album.id, { count: album.count + 1, updated_time: created, cover_photo: album.cover_photo ?? photo.photo_id });
+    if (album)
+      fs.albums.update(album.id, {
+        count: album.count + 1,
+        updated_time: created,
+        cover_photo: album.cover_photo ?? photo.photo_id,
+      });
   }
   const response: Record<string, unknown> = { id: photo.photo_id };
   if (post) response.post_id = post.post_id;
   return c.json(response);
 }
 
-function createVideo(c: Context<AppEnv>, ctx: FacebookApiContext, owner: ResolvedObject & { kind: "user" | "page" }, params: Record<string, unknown>): Response {
+function createVideo(
+  c: Context<AppEnv>,
+  ctx: FacebookApiContext,
+  owner: ResolvedObject & { kind: "user" | "page" },
+  params: Record<string, unknown>,
+): Response {
   const isPage = owner.kind === "page";
   const authResult = requireFacebookAuth(c, ctx.store, isPage ? "pages_manage_posts" : "user_videos");
   if (authResult instanceof Response) return authResult;
@@ -899,10 +1029,17 @@ function createVideo(c: Context<AppEnv>, ctx: FacebookApiContext, owner: Resolve
   } else if (!auth.user || auth.user.facebook_id !== owner.user.facebook_id) {
     return permissionError(c, "user_videos");
   }
-  const source = typeof params.file_url === "string" ? params.file_url : typeof params.source === "string" ? params.source : undefined;
-  if (!source || !isHttpUrl(source)) return invalidParameterError(c, "file_url or source must be a valid HTTP or HTTPS video URL.");
+  const source =
+    typeof params.file_url === "string"
+      ? params.file_url
+      : typeof params.source === "string"
+        ? params.source
+        : undefined;
+  if (!source || !isHttpUrl(source))
+    return invalidParameterError(c, "file_url or source must be a valid HTTP or HTTPS video URL.");
   const description = typeof params.description === "string" ? params.description : undefined;
-  const title = typeof params.title === "string" ? params.title : typeof params.name === "string" ? params.name : undefined;
+  const title =
+    typeof params.title === "string" ? params.title : typeof params.name === "string" ? params.name : undefined;
   const actor = isPage
     ? { type: "page" as const, id: owner.page.page_id, name: owner.page.name }
     : { type: "user" as const, id: owner.user.facebook_id, name: owner.user.name };
@@ -940,7 +1077,11 @@ function createVideo(c: Context<AppEnv>, ctx: FacebookApiContext, owner: Resolve
     clientId: auth.clientId,
   });
   fs.videos.update(video.id, { post_id: post.post_id });
-  if (isPage) emitFeedWebhook(ctx, owner.page, { ...postWebhookValue(ctx, owner.page, post, "add", "video"), video_id: video.video_id });
+  if (isPage)
+    emitFeedWebhook(ctx, owner.page, {
+      ...postWebhookValue(ctx, owner.page, post, "add", "video"),
+      video_id: video.video_id,
+    });
   return c.json({ id: video.video_id });
 }
 
@@ -961,9 +1102,10 @@ function pageInsights(c: Context<AppEnv>, page: FacebookPage, metricInput: strin
   const end = facebookTimestamp();
   const data = metrics.flatMap((metric) =>
     ["day", "week", "days_28"].map((period) => {
-      const base = metric === "page_fans" || metric === "page_follows"
-        ? page.followers_count
-        : Math.max(1, page.fan_count + page.followers_count);
+      const base =
+        metric === "page_fans" || metric === "page_follows"
+          ? page.followers_count
+          : Math.max(1, page.fan_count + page.followers_count);
       return {
         name: metric,
         period,
@@ -1029,19 +1171,26 @@ function handlePictureEdge(c: Context<AppEnv>, resolved: ResolvedObject): Respon
   return c.redirect(url, 302);
 }
 
-function serializeAccounts(c: Context<AppEnv>, ctx: FacebookApiContext, user: FacebookUser, auth: FacebookAuthContext): Response {
+function serializeAccounts(
+  c: Context<AppEnv>,
+  ctx: FacebookApiContext,
+  user: FacebookUser,
+  auth: FacebookAuthContext,
+): Response {
   const fs = getFacebookStore(ctx.store);
   const rows = fs.pages.all().flatMap((page) => {
     const tasks = userTasks(page, user);
     if (!tasks.length) return [];
-    return [{
-      access_token: pageTokenFor(ctx, user, page, auth),
-      category: page.category,
-      category_list: page.category_list,
-      name: page.name,
-      id: page.page_id,
-      tasks,
-    }];
+    return [
+      {
+        access_token: pageTokenFor(ctx, user, page, auth),
+        category: page.category,
+        category_list: page.category_list,
+        name: page.name,
+        id: page.page_id,
+        tasks,
+      },
+    ];
   });
   const fields = fieldList(c);
   const allowed = new Set(["id", "access_token", "category", "category_list", "name", "tasks"]);
@@ -1127,7 +1276,8 @@ async function objectPost(c: Context<AppEnv>, ctx: FacebookApiContext): Promise<
     for (const key of ["location", "parking", "hours"] as const) {
       if (params[key] !== undefined) {
         const value = parseJsonValue(params[key]);
-        if (!value || typeof value !== "object" || Array.isArray(value)) return invalidParameterError(c, `${key} must be a JSON object.`);
+        if (!value || typeof value !== "object" || Array.isArray(value))
+          return invalidParameterError(c, `${key} must be a JSON object.`);
         updates[key] = value as never;
       }
     }
@@ -1141,7 +1291,8 @@ async function objectPost(c: Context<AppEnv>, ctx: FacebookApiContext): Promise<
   }
 
   if (resolved.kind === "post") {
-    if (typeof params.message === "string" && mentionIds(params.message).length) return createComment(c, ctx, resolved, params);
+    if (typeof params.message === "string" && mentionIds(params.message).length)
+      return createComment(c, ctx, resolved, params);
     const postScope = resolved.post.owner_type === "page" ? "pages_manage_posts" : "user_posts";
     const authResult = requireFacebookAuth(c, ctx.store, postScope);
     if (authResult instanceof Response) return authResult;
@@ -1166,7 +1317,12 @@ async function objectPost(c: Context<AppEnv>, ctx: FacebookApiContext): Promise<
     }
     if (params.targeting !== undefined) updates.targeting = parseJsonValue(params.targeting);
     if (params.feed_targeting !== undefined) updates.feed_targeting = parseJsonValue(params.feed_targeting);
-    if (params.message === undefined && params.is_hidden === undefined && params.targeting === undefined && params.feed_targeting === undefined) {
+    if (
+      params.message === undefined &&
+      params.is_hidden === undefined &&
+      params.targeting === undefined &&
+      params.feed_targeting === undefined
+    ) {
       return invalidParameterError(c, "No supported Post fields were supplied.");
     }
     getFacebookStore(ctx.store).posts.update(resolved.post.id, updates);
@@ -1179,7 +1335,8 @@ async function objectPost(c: Context<AppEnv>, ctx: FacebookApiContext): Promise<
   }
 
   if (resolved.kind === "comment") {
-    if (typeof params.message === "string" && mentionIds(params.message).length) return createComment(c, ctx, resolved, params);
+    if (typeof params.message === "string" && mentionIds(params.message).length)
+      return createComment(c, ctx, resolved, params);
     const owningPage = owningPageForResolved(ctx, resolved);
     const authResult = requireFacebookAuth(c, ctx.store, owningPage ? "pages_manage_engagement" : "user_posts");
     if (authResult instanceof Response) return authResult;
@@ -1195,7 +1352,8 @@ async function objectPost(c: Context<AppEnv>, ctx: FacebookApiContext): Promise<
       if (invalidBooleanValue(params.is_hidden)) return invalidParameterError(c, "is_hidden must be a boolean.");
       updates.is_hidden = parseBoolean(params.is_hidden);
     }
-    if (params.message === undefined && params.is_hidden === undefined) return invalidParameterError(c, "No supported Comment fields were supplied.");
+    if (params.message === undefined && params.is_hidden === undefined)
+      return invalidParameterError(c, "No supported Comment fields were supplied.");
     getFacebookStore(ctx.store).comments.update(resolved.comment.id, updates);
     return c.json({ success: true });
   }
@@ -1216,7 +1374,8 @@ async function objectPost(c: Context<AppEnv>, ctx: FacebookApiContext): Promise<
     const updates: Partial<FacebookPhoto> = { updated_time: facebookTimestamp() };
     if (typeof params.name === "string") updates.name = params.name;
     if (typeof params.alt_text_custom === "string") updates.alt_text_custom = params.alt_text_custom;
-    if (params.name === undefined && params.alt_text_custom === undefined) return invalidParameterError(c, "No supported Photo fields were supplied.");
+    if (params.name === undefined && params.alt_text_custom === undefined)
+      return invalidParameterError(c, "No supported Photo fields were supplied.");
     getFacebookStore(ctx.store).photos.update(resolved.photo.id, updates);
     return c.json({ success: true });
   }
@@ -1237,7 +1396,8 @@ async function objectPost(c: Context<AppEnv>, ctx: FacebookApiContext): Promise<
     const updates: Partial<FacebookVideo> = { updated_time: facebookTimestamp() };
     if (typeof params.description === "string") updates.description = params.description;
     if (typeof params.name === "string") updates.name = params.name;
-    if (params.description === undefined && params.name === undefined) return invalidParameterError(c, "No supported Video fields were supplied.");
+    if (params.description === undefined && params.name === undefined)
+      return invalidParameterError(c, "No supported Video fields were supplied.");
     getFacebookStore(ctx.store).videos.update(resolved.video.id, updates);
     return c.json({ success: true });
   }
@@ -1291,7 +1451,9 @@ async function objectDelete(c: Context<AppEnv>, ctx: FacebookApiContext): Promis
     if (resolved.comment.parent_comment_id) {
       const parent = fs.comments.findOneBy("comment_id", resolved.comment.parent_comment_id);
       if (parent) {
-        const remaining = fs.comments.findBy("parent_comment_id", parent.comment_id).filter((reply) => !reply.deleted).length;
+        const remaining = fs.comments
+          .findBy("parent_comment_id", parent.comment_id)
+          .filter((reply) => !reply.deleted).length;
         fs.comments.update(parent.id, { comment_count: remaining });
       }
     }
@@ -1362,7 +1524,11 @@ async function edgeGet(c: Context<AppEnv>, ctx: FacebookApiContext): Promise<Res
     if (edge === "feed" || edge === "posts") {
       const scoped = authenticate(c, ctx, "user_posts");
       if (scoped instanceof Response) return scoped;
-      return serializePosts(ctx, fs.posts.findBy("owner_id", user.facebook_id).filter((post) => !post.deleted), c);
+      return serializePosts(
+        ctx,
+        fs.posts.findBy("owner_id", user.facebook_id).filter((post) => !post.deleted),
+        c,
+      );
     }
     if (edge === "photos") {
       const scoped = authenticate(c, ctx, "user_photos");
@@ -1408,9 +1574,14 @@ async function edgeGet(c: Context<AppEnv>, ctx: FacebookApiContext): Promise<Res
       const scoped = authenticate(c, ctx, "pages_read_engagement");
       if (scoped instanceof Response) return scoped;
       let posts = fs.posts.findBy("owner_id", pageObject.page_id).filter((post) => !post.deleted);
-      if (edge === "posts") posts = posts.filter((post) => post.author_type === "page" && post.author_id === pageObject.page_id);
-      if (edge === "published_posts") posts = posts.filter((post) => post.author_type === "page" && post.author_id === pageObject.page_id && post.is_published);
-      if (edge === "visitor_posts") posts = posts.filter((post) => post.author_type !== "page" || post.author_id !== pageObject.page_id);
+      if (edge === "posts")
+        posts = posts.filter((post) => post.author_type === "page" && post.author_id === pageObject.page_id);
+      if (edge === "published_posts")
+        posts = posts.filter(
+          (post) => post.author_type === "page" && post.author_id === pageObject.page_id && post.is_published,
+        );
+      if (edge === "visitor_posts")
+        posts = posts.filter((post) => post.author_type !== "page" || post.author_id !== pageObject.page_id);
       return serializePosts(ctx, posts, c);
     }
     if (edge === "photos") {
@@ -1446,7 +1617,11 @@ async function edgeGet(c: Context<AppEnv>, ctx: FacebookApiContext): Promise<Res
     if (edge === "tagged") {
       const scoped = authenticate(c, ctx, "pages_read_engagement");
       if (scoped instanceof Response) return scoped;
-      return serializePosts(ctx, fs.posts.all().filter((post) => !post.deleted && post.tagged_page_ids.includes(pageObject.page_id)), c);
+      return serializePosts(
+        ctx,
+        fs.posts.all().filter((post) => !post.deleted && post.tagged_page_ids.includes(pageObject.page_id)),
+        c,
+      );
     }
     if (edge === "settings") {
       const scoped = authenticate(c, ctx, "pages_manage_metadata");
@@ -1475,7 +1650,9 @@ async function edgeGet(c: Context<AppEnv>, ctx: FacebookApiContext): Promise<Res
         .filter((subscription) => subscription.active)
         .flatMap((subscription) => {
           const client = fs.oauthClients.findOneBy("client_id", subscription.client_id);
-          return client ? [{ category: client.category, link: client.link, name: client.name, id: client.client_id }] : [];
+          return client
+            ? [{ category: client.category, link: client.link, name: client.name, id: client.client_id }]
+            : [];
         });
       return c.json({ data: rows });
     }
@@ -1505,7 +1682,10 @@ async function edgeGet(c: Context<AppEnv>, ctx: FacebookApiContext): Promise<Res
         created_time: String(Math.floor(timeMs(review.created_time) / 1000)),
         recommendation_type: review.recommendation_type,
         review_text: review.review_text,
-        reviewer: { name: review.reviewer_name, id: pageScopedUserId(pageObject.id, fs.users.findOneBy("facebook_id", review.reviewer_user_id)?.id ?? 0) },
+        reviewer: {
+          name: review.reviewer_name,
+          id: pageScopedUserId(pageObject.id, fs.users.findOneBy("facebook_id", review.reviewer_user_id)?.id ?? 0),
+        },
       }));
       const page = paginatedOrError(c, rows, 25, 100);
       if (page instanceof Response) return page;
@@ -1525,11 +1705,12 @@ async function edgeGet(c: Context<AppEnv>, ctx: FacebookApiContext): Promise<Res
   if ((resolved.kind === "post" || resolved.kind === "photo" || resolved.kind === "video") && edge === "insights") {
     const scoped = authenticate(c, ctx, "read_insights");
     if (scoped instanceof Response) return scoped;
-    const post = resolved.kind === "post"
-      ? resolved.post
-      : resolved.kind === "photo"
-        ? fs.posts.findOneBy("post_id", resolved.photo.post_id ?? "")
-        : fs.posts.findOneBy("post_id", resolved.video.post_id ?? "");
+    const post =
+      resolved.kind === "post"
+        ? resolved.post
+        : resolved.kind === "photo"
+          ? fs.posts.findOneBy("post_id", resolved.photo.post_id ?? "")
+          : fs.posts.findOneBy("post_id", resolved.video.post_id ?? "");
     if (!post) return notFoundError(c, "No post is attached to this object.");
     return postInsights(c, post, c.req.query("metric"));
   }
@@ -1554,7 +1735,9 @@ async function edgePost(c: Context<AppEnv>, ctx: FacebookApiContext): Promise<Re
   if (edge === "likes") return createLike(c, ctx, resolved);
 
   if ((resolved.kind === "page" || resolved.kind === "user") && edge === "feed") {
-    return resolved.kind === "page" ? createPagePost(c, ctx, resolved.page, params) : createUserPost(c, ctx, resolved.user, params);
+    return resolved.kind === "page"
+      ? createPagePost(c, ctx, resolved.page, params)
+      : createUserPost(c, ctx, resolved.user, params);
   }
   if ((resolved.kind === "page" || resolved.kind === "user") && edge === "photos") {
     return createPhoto(c, ctx, resolved as ResolvedObject & { kind: "user" | "page" }, params);
@@ -1569,7 +1752,8 @@ async function edgePost(c: Context<AppEnv>, ctx: FacebookApiContext): Promise<Re
     const taskError = requirePageTask(c, resolved.page, auth.user, ["MANAGE"]);
     if (taskError) return taskError;
     const option = parseJsonValue(params.option);
-    if (!option || typeof option !== "object" || Array.isArray(option)) return invalidParameterError(c, "option must be a JSON object.");
+    if (!option || typeof option !== "object" || Array.isArray(option))
+      return invalidParameterError(c, "option must be a JSON object.");
     const updates = { ...resolved.page.settings };
     for (const [key, value] of Object.entries(option as Record<string, unknown>)) {
       if (!(key in updates)) return invalidParameterError(c, `Unknown Page setting: ${key}`);
@@ -1586,7 +1770,8 @@ async function edgePost(c: Context<AppEnv>, ctx: FacebookApiContext): Promise<Re
     const taskError = requirePageTask(c, resolved.page, auth.user, ["MODERATE", "MANAGE"]);
     if (taskError) return taskError;
     const psid = typeof params.user === "string" ? params.user : undefined;
-    if (!psid || !userForPageScopedId(ctx, resolved.page, psid)) return invalidParameterError(c, "user must be a valid Page-scoped user ID.");
+    if (!psid || !userForPageScopedId(ctx, resolved.page, psid))
+      return invalidParameterError(c, "user must be a valid Page-scoped user ID.");
     const blocked = getBlockedUsers(ctx.store);
     const existing = blocked[resolved.page.page_id] ?? [];
     if (!existing.includes(psid)) blocked[resolved.page.page_id] = [...existing, psid];
@@ -1643,7 +1828,9 @@ async function edgeDelete(c: Context<AppEnv>, ctx: FacebookApiContext): Promise<
     const auth = authenticate(c, ctx, "pages_manage_metadata");
     if (auth instanceof Response) return auth;
     const fs = getFacebookStore(ctx.store);
-    for (const subscription of fs.pageSubscriptions.findBy("page_id", resolved.page.page_id).filter((item) => item.client_id === auth.clientId)) {
+    for (const subscription of fs.pageSubscriptions
+      .findBy("page_id", resolved.page.page_id)
+      .filter((item) => item.client_id === auth.clientId)) {
       fs.pageSubscriptions.update(subscription.id, { active: false });
     }
     return c.json({ success: true });
@@ -1669,12 +1856,16 @@ async function search(c: Context<AppEnv>, ctx: FacebookApiContext): Promise<Resp
   const auth = authenticateAny(c, ctx);
   if (auth instanceof Response) return auth;
   const type = c.req.query("type");
-  if (type !== "page") return invalidParameterError(c, "Only type=page is supported by the local Facebook search emulator.");
+  if (type !== "page")
+    return invalidParameterError(c, "Only type=page is supported by the local Facebook search emulator.");
   const q = (c.req.query("q") ?? "").trim().toLowerCase();
   const fs = getFacebookStore(ctx.store);
   const rows = fs.pages
     .all()
-    .filter((page) => page.is_published && (!q || page.name.toLowerCase().includes(q) || page.category.toLowerCase().includes(q)))
+    .filter(
+      (page) =>
+        page.is_published && (!q || page.name.toLowerCase().includes(q) || page.category.toLowerCase().includes(q)),
+    )
     .map((page) => ({
       id: page.page_id,
       name: page.name,
