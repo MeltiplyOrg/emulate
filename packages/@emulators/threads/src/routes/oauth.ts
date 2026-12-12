@@ -151,12 +151,12 @@ async function authorizeCallback(c: Context, ctx: ThreadsRouteContext): Promise<
   };
   if (state) cancelParams.state = state;
 
+  const validationError = clientValidationError(ctx.store, String(params.client_id ?? ""), redirectUri);
+  if (validationError) return authErrorPage(c, validationError);
   if (params.cancel === "1" || params.cancel === "true") {
     return c.redirect(redirectWithParams(redirectUri, cancelParams), 302);
   }
 
-  const validationError = clientValidationError(ctx.store, String(params.client_id ?? ""), redirectUri);
-  if (validationError) return authErrorPage(c, validationError);
   const user = getThreadsStore(ctx.store).users.findOneBy("threads_id", String(params.user_id ?? ""));
   if (!user) return authErrorPage(c, "Choose a valid Threads user.");
 

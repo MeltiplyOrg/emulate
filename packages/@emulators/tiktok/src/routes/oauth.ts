@@ -107,6 +107,8 @@ async function authorizeCallback(c: Context, ctx: TikTokRouteContext): Promise<R
   const params = await readParams(c);
   const redirectUri = String(params.redirect_uri ?? "");
   const state = typeof params.state === "string" ? params.state : undefined;
+  const validationError = clientValidationError(ctx.store, String(params.client_key ?? ""), redirectUri);
+  if (validationError) return authErrorPage(c, validationError);
   if (params.cancel === "1" || params.cancel === "true") {
     return c.redirect(
       authorizationRedirect(redirectUri, {
@@ -117,8 +119,6 @@ async function authorizeCallback(c: Context, ctx: TikTokRouteContext): Promise<R
       302,
     );
   }
-  const validationError = clientValidationError(ctx.store, String(params.client_key ?? ""), redirectUri);
-  if (validationError) return authErrorPage(c, validationError);
   const user = getTikTokStore(ctx.store).users.findOneBy("open_id", String(params.open_id ?? ""));
   if (!user) return authErrorPage(c, "Choose a valid TikTok user.");
   const scopes = splitCommaList(String(params.scope ?? "user.info.basic"));
