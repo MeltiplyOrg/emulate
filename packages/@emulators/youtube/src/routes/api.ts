@@ -332,7 +332,10 @@ async function videosUpdate(c: Context, ctx: YouTubeRouteContext): Promise<Respo
     tags: Array.isArray(snippet.tags) ? snippet.tags.map(String) : video.tags,
     category_id: typeof snippet.categoryId === "string" ? snippet.categoryId : video.category_id,
     privacy_status: typeof status.privacyStatus === "string" ? status.privacyStatus : video.privacy_status,
+    license: typeof status.license === "string" ? status.license : video.license,
     embeddable: typeof status.embeddable === "boolean" ? status.embeddable : video.embeddable,
+    public_stats_viewable:
+      typeof status.publicStatsViewable === "boolean" ? status.publicStatsViewable : video.public_stats_viewable,
     made_for_kids:
       typeof status.selfDeclaredMadeForKids === "boolean"
         ? status.selfDeclaredMadeForKids
