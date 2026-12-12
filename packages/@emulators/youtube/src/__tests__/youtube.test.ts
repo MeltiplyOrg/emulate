@@ -365,6 +365,14 @@ describe("YouTube channels and videos", () => {
     expect(video.status.containsSyntheticMedia).toBe(false);
     expect(video.paidProductPlacementDetails.hasPaidProductPlacement).toBe(true);
 
+    const cleared = await api(server, `/youtube/v3/videos?part=status,paidProductPlacementDetails`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: video.id, status: { privacyStatus: "private" }, paidProductPlacementDetails: {} }),
+    });
+    expect(cleared.status).toBe(200);
+    expect((await json(cleared)).paidProductPlacementDetails.hasPaidProductPlacement).toBe(false);
+
     const listed = await api(server, `/youtube/v3/videos?part=snippet,status,processingDetails&id=${video.id}`);
     const listedVideo = (await json(listed)).items[0];
     expect(listedVideo.id).toBe(video.id);
