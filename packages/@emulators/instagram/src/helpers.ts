@@ -204,6 +204,7 @@ export function serializeInstagramUser(user: InstagramUser, fields?: string[]): 
   return selectedFields(
     {
       id: user.instagram_id,
+      user_id: user.instagram_id,
       username: user.username,
       name: user.name,
       biography: user.biography,

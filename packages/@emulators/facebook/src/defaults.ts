@@ -43,6 +43,7 @@ export function buildDefaultFacebookConfig(): FacebookSeedConfig {
       {
         id: "1353269864728879",
         name: "Emulate Dev Page",
+        username: "emulatedevpage",
         category: "Software",
         category_list: [{ id: "2256", name: "Software" }],
         about: "Local Facebook Page emulation.",
@@ -57,6 +58,7 @@ export function buildDefaultFacebookConfig(): FacebookSeedConfig {
       {
         id: "1755847768034402",
         name: "Meta",
+        username: "meta",
         category: "Internet Company",
         category_list: [{ id: "2256", name: "Internet Company" }],
         about: "The official Meta Page.",

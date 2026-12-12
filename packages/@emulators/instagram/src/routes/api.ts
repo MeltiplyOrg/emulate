@@ -165,6 +165,7 @@ function requireObjectFields(
 
 const USER_FIELDS = new Set([
   "username",
+  "user_id",
   "name",
   "biography",
   "website",

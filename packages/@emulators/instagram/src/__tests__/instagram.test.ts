@@ -64,10 +64,11 @@ describe("Instagram authentication and object reads", () => {
 
   it("reads /me with comma-separated field filtering", async () => {
     const server = setup();
-    const response = await api(server, "/v27.0/me?fields=id,username,biography,followers_count,media_count");
+    const response = await api(server, "/v27.0/me?fields=id,user_id,username,biography,followers_count,media_count");
     expect(response.status).toBe(200);
     expect(await json(response)).toEqual({
       id: testUserId,
+      user_id: testUserId,
       username: "instagramapitestuser",
       biography: "Local Instagram API test profile",
       followers_count: 128,

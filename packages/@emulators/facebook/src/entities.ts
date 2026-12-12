@@ -37,6 +37,7 @@ export interface FacebookPageRole {
 export interface FacebookPage extends Entity {
   page_id: string;
   name: string;
+  username: string | null;
   category: string;
   category_list: Array<{ id: string; name: string }>;
   about: string | null;
@@ -245,6 +246,7 @@ export interface FacebookSeedUser {
 export interface FacebookSeedPage {
   id?: string;
   name: string;
+  username?: string;
   category?: string;
   category_list?: Array<{ id: string; name: string }>;
   about?: string;
