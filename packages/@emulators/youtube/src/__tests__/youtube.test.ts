@@ -1,6 +1,7 @@
+import { decodeJwt } from "jose";
 import { describe, expect, it } from "vitest";
 import { createServer } from "@emulators/core";
-import youtubePlugin, { getYouTubeStore, seedFromConfig, type YouTubeSeedConfig } from "../index.js";
+import youtubePlugin, { getYouTubeStore, issueYouTubeToken, seedFromConfig, type YouTubeSeedConfig } from "../index.js";
 
 const base = "http://localhost:4022";
 const token = "dev-token";
@@ -248,7 +249,8 @@ it("supports the Google OAuth paths used by common OAuth clients", async () => {
     client_id: clientId,
     redirect_uri: redirectUri,
     response_type: "code",
-    scope: "openid profile email https://www.googleapis.com/auth/youtube",
+    scope:
+      "openid https://www.googleapis.com/auth/userinfo.profile https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/youtube",
     state: "state",
   });
   const page = await server.app.request(`${base}/o/oauth2/auth?${query}`);
@@ -260,7 +262,8 @@ it("supports the Google OAuth paths used by common OAuth clients", async () => {
       client_id: clientId,
       redirect_uri: redirectUri,
       response_type: "code",
-      scope: "openid profile email https://www.googleapis.com/auth/youtube",
+      scope:
+        "openid https://www.googleapis.com/auth/userinfo.profile https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/youtube",
       state: "state",
       email: "youtubeapitestuser@example.com",
     }).toString(),
@@ -279,11 +282,35 @@ it("supports the Google OAuth paths used by common OAuth clients", async () => {
   );
   expect(exchanged.status).toBe(200);
   const body = await json(exchanged);
+  expect(body.id_token).toEqual(expect.any(String));
+  expect(decodeJwt(body.id_token)).toMatchObject({
+    aud: clientId,
+    iss: base,
+    email: "youtubeapitestuser@example.com",
+    email_verified: true,
+    name: "YouTube API Test User",
+  });
+  const certs = await server.app.request(`${base}/oauth2/v3/certs`);
+  expect(certs.status).toBe(200);
+  expect((await json(certs)).keys[0]).toMatchObject({ kid: expect.any(String), use: "sig", alg: "RS256" });
   const profile = await server.app.request(`${base}/oauth2/v3/userinfo`, {
     headers: { Authorization: `Bearer ${body.access_token}` },
   });
   expect(profile.status).toBe(200);
   expect(await json(profile)).toMatchObject({ email: "youtubeapitestuser@example.com", email_verified: true });
+});
+
+it("does not disclose Google identity claims without identity scopes", async () => {
+  const server = setup();
+  const user = getYouTubeStore(server.store).users.all()[0];
+  const issued = issueYouTubeToken(server.store, undefined, user, clientId, [
+    "https://www.googleapis.com/auth/youtube",
+  ]);
+  const profile = await server.app.request(`${base}/oauth2/v3/userinfo`, {
+    headers: { Authorization: `Bearer ${issued.accessToken}` },
+  });
+  expect(profile.status).toBe(200);
+  expect(await json(profile)).toEqual({ sub: user.subject });
 });
 
 describe("YouTube channels and videos", () => {

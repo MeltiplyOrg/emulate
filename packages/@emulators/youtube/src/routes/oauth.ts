@@ -1,3 +1,4 @@
+import { SignJWT, exportJWK, generateKeyPair } from "jose";
 import type { Context, Hono, AppEnv, Store, TokenMap, WebhookDispatcher } from "@emulators/core";
 import {
   constantTimeSecretEqual,
@@ -47,7 +48,38 @@ function splitScopes(value: string): string[] {
   ];
 }
 
-const GOOGLE_IDENTITY_SCOPES = ["openid", "profile", "email"];
+const OPENID_SCOPE = "openid";
+const PROFILE_SCOPES = ["profile", "https://www.googleapis.com/auth/userinfo.profile"];
+const EMAIL_SCOPES = ["email", "https://www.googleapis.com/auth/userinfo.email"];
+const GOOGLE_IDENTITY_SCOPES = [OPENID_SCOPE, ...PROFILE_SCOPES, ...EMAIL_SCOPES];
+const keyPairPromise = generateKeyPair("RS256");
+const KID = "emulate-youtube-google-1";
+
+function hasAnyScope(scopes: string[], accepted: string[]): boolean {
+  return accepted.some((scope) => scopes.includes(scope));
+}
+
+async function createIdToken(
+  user: { subject: string; email: string; name: string },
+  clientId: string,
+  scopes: string[],
+  nonce: string | undefined,
+  issuer: string,
+): Promise<string> {
+  const { privateKey } = await keyPairPromise;
+  return new SignJWT({
+    sub: user.subject,
+    ...(hasAnyScope(scopes, EMAIL_SCOPES) ? { email: user.email, email_verified: true } : {}),
+    ...(hasAnyScope(scopes, PROFILE_SCOPES) ? { name: user.name } : {}),
+    ...(nonce ? { nonce } : {}),
+  })
+    .setProtectedHeader({ alg: "RS256", kid: KID, typ: "JWT" })
+    .setIssuer(issuer)
+    .setAudience(clientId)
+    .setIssuedAt()
+    .setExpirationTime("1h")
+    .sign(privateKey);
+}
 
 function authErrorPage(c: Context, message: string): Response {
   return c.html(renderErrorPage("YouTube authorization error", message, "google"), 400);
@@ -104,6 +136,7 @@ async function authorize(c: Context, ctx: YouTubeRouteContext): Promise<Response
     "prompt",
     "include_granted_scopes",
     "login_hint",
+    "nonce",
   ]) {
     const value = url.searchParams.get(key);
     if (value) fields[key] = value;
@@ -165,6 +198,7 @@ async function authorizeCallback(c: Context, ctx: YouTubeRouteContext): Promise<
     code_challenge: typeof params.code_challenge === "string" ? params.code_challenge : undefined,
     code_challenge_method: typeof params.code_challenge_method === "string" ? params.code_challenge_method : undefined,
     access_type: typeof params.access_type === "string" ? params.access_type : undefined,
+    nonce: typeof params.nonce === "string" ? params.nonce : undefined,
   });
   return c.redirect(
     redirectWith(redirectUri, {
@@ -211,6 +245,9 @@ async function tokenExchange(c: Context, ctx: YouTubeRouteContext): Promise<Resp
       access_token: issued.accessToken,
       expires_in: 3600,
       ...(issued.refreshToken ? { refresh_token: issued.refreshToken } : {}),
+      ...(issued.record.scopes.includes(OPENID_SCOPE)
+        ? { id_token: await createIdToken(user, clientId!, issued.record.scopes, pending.nonce, ctx.baseUrl) }
+        : {}),
       scope: issued.record.scopes.join(" "),
       token_type: "Bearer",
     });
@@ -240,9 +277,8 @@ async function userInfo(c: Context, ctx: YouTubeRouteContext): Promise<Response>
   if (!auth?.user) return oauthError(c, "invalid_token", "The access token is invalid or expired", 401);
   return c.json({
     sub: auth.user.subject,
-    name: auth.user.name,
-    email: auth.user.email,
-    email_verified: true,
+    ...(hasAnyScope(auth.scopes, EMAIL_SCOPES) ? { email: auth.user.email, email_verified: true } : {}),
+    ...(hasAnyScope(auth.scopes, PROFILE_SCOPES) ? { name: auth.user.name } : {}),
   });
 }
 
@@ -256,6 +292,28 @@ async function revoke(c: Context, ctx: YouTubeRouteContext): Promise<Response> {
 
 export function oauthRoutes(ctx: YouTubeRouteContext): void {
   const { app } = ctx;
+  app.get("/.well-known/openid-configuration", (c) =>
+    c.json({
+      issuer: ctx.baseUrl,
+      authorization_endpoint: `${ctx.baseUrl}/o/oauth2/v2/auth`,
+      token_endpoint: `${ctx.baseUrl}/oauth2/token`,
+      userinfo_endpoint: `${ctx.baseUrl}/oauth2/v3/userinfo`,
+      revocation_endpoint: `${ctx.baseUrl}/oauth2/revoke`,
+      jwks_uri: `${ctx.baseUrl}/oauth2/v3/certs`,
+      response_types_supported: ["code"],
+      subject_types_supported: ["public"],
+      id_token_signing_alg_values_supported: ["RS256"],
+      scopes_supported: GOOGLE_IDENTITY_SCOPES,
+      token_endpoint_auth_methods_supported: ["client_secret_post"],
+      claims_supported: ["sub", "email", "email_verified", "name"],
+      code_challenge_methods_supported: ["plain", "S256"],
+    }),
+  );
+  app.get("/oauth2/v3/certs", async (c) => {
+    const { publicKey } = await keyPairPromise;
+    const jwk = await exportJWK(publicKey);
+    return c.json({ keys: [{ ...jwk, kid: KID, use: "sig", alg: "RS256" }] });
+  });
   app.get("/o/oauth2/auth", (c) => authorize(c, ctx));
   app.get("/o/oauth2/v2/auth", (c) => authorize(c, ctx));
   app.post("/o/oauth2/v2/auth/callback", (c) => authorizeCallback(c, ctx));
