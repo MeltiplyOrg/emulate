@@ -389,14 +389,7 @@ function pageTokenFor(
   );
   if (existing) {
     const [token, record] = existing;
-    const missingScopes = auth.scopes.filter((scope) => !record.scopes.includes(scope));
-    if (missingScopes.length) {
-      record.scopes = [...record.scopes, ...missingScopes];
-      getAccessTokens(ctx.store).set(token, record);
-      const mapped = ctx.tokenMap?.get(token);
-      if (mapped) ctx.tokenMap?.set(token, { ...mapped, scopes: record.scopes });
-    }
-    return token;
+    if (auth.scopes.every((scope) => record.scopes.includes(scope))) return token;
   }
   const longLived = auth.record?.long_lived === true;
   return issuePageToken(ctx.store, ctx.tokenMap, user, page, auth.clientId, auth.scopes, { longLived });
