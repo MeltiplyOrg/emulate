@@ -256,6 +256,9 @@ async function videosList(c: Context, ctx: YouTubeRouteContext): Promise<Respons
     "id",
   ]);
   if (badPart) return badPart;
+  const requestedParts = parts(c);
+  if (requestedParts.includes("processingDetails") && !access)
+    return googleError(c, 401, "The processingDetails part requires OAuth authentication.", "authorizationRequired");
   const badSelector = invalidSelector(c, ["id", "chart", "myRating"]);
   if (badSelector) return badSelector;
   const ys = getYouTubeStore(ctx.store);
@@ -286,6 +289,7 @@ async function videosList(c: Context, ctx: YouTubeRouteContext): Promise<Respons
       "video",
       selected.page.map((video) => {
         const resource = serializeVideo(video, channelTitle(ctx, video.channel_id));
+        if (access?.channelId !== video.channel_id) delete resource.processingDetails;
         if (resource.status && typeof resource.status === "object" && !Array.isArray(resource.status))
           delete (resource.status as Record<string, unknown>).containsSyntheticMedia;
         return selectResource(resource, parts(c));
