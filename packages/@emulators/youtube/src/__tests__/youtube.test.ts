@@ -368,10 +368,16 @@ describe("YouTube channels and videos", () => {
     const cleared = await api(server, `/youtube/v3/videos?part=status,paidProductPlacementDetails`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id: video.id, status: { privacyStatus: "private" }, paidProductPlacementDetails: {} }),
+      body: JSON.stringify({
+        id: video.id,
+        status: { privacyStatus: "private", license: "creativeCommon", publicStatsViewable: false },
+        paidProductPlacementDetails: {},
+      }),
     });
     expect(cleared.status).toBe(200);
-    expect((await json(cleared)).paidProductPlacementDetails.hasPaidProductPlacement).toBe(false);
+    const clearedVideo = await json(cleared);
+    expect(clearedVideo.paidProductPlacementDetails.hasPaidProductPlacement).toBe(false);
+    expect(clearedVideo.status).toMatchObject({ license: "creativeCommon", publicStatsViewable: false });
 
     const listed = await api(server, `/youtube/v3/videos?part=snippet,status,processingDetails&id=${video.id}`);
     const listedVideo = (await json(listed)).items[0];
