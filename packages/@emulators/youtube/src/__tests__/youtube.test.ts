@@ -556,6 +556,21 @@ describe("YouTube channels and videos", () => {
     expect(video.id).toBeTruthy();
     expect(video.snippet.title).toBe("Multipart upload");
     expect(video.status.privacyStatus).toBe("public");
+
+    const missingMedia = await api(server, `/upload/youtube/v3/videos?uploadType=multipart&part=snippet`, {
+      method: "POST",
+      headers: { "Content-Type": `multipart/related; boundary=${boundary}` },
+      body: Buffer.from(`--${boundary}\r\ncontent-type: application/json\r\n\r\n${metadata}\r\n--${boundary}--`),
+    });
+    expect(missingMedia.status).toBe(400);
+    const malformedMetadata = await api(server, `/upload/youtube/v3/videos?uploadType=multipart&part=snippet`, {
+      method: "POST",
+      headers: { "Content-Type": `multipart/related; boundary=${boundary}` },
+      body: Buffer.from(
+        `--${boundary}\r\ncontent-type: application/json\r\n\r\n{bad json\r\n--${boundary}\r\ncontent-type: video/mp4\r\n\r\nabc\r\n--${boundary}--`,
+      ),
+    });
+    expect(malformedMetadata.status).toBe(400);
   });
 
   it("marks direct video inserts as processed", async () => {

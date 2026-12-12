@@ -515,33 +515,52 @@ function createVideo(ctx: YouTubeRouteContext, channelId: string, metadata: Reco
   return video;
 }
 
-async function readMultipartJson(c: Context): Promise<Record<string, unknown>> {
+async function readMultipartUpload(
+  c: Context,
+): Promise<{ metadata: Record<string, unknown>; mediaBytes: number } | null> {
   const contentType = c.req.header("Content-Type") ?? "";
   const match = /boundary=(?:"([^"]+)"|([^;]+))/i.exec(contentType);
   const boundary = (match?.[1] ?? match?.[2])?.trim();
-  if (!boundary) return {};
+  if (!boundary) return null;
   const body = Buffer.from(await c.req.arrayBuffer());
   const marker = Buffer.from(`--${boundary}`);
-  const partStart = body.indexOf(marker);
-  if (partStart < 0) return {};
-  const headerStart = partStart + marker.length + 2;
-  const headerEnd = body.indexOf("\r\n\r\n", headerStart);
-  if (headerEnd < 0) return {};
-  const headers = body.subarray(headerStart, headerEnd).toString("utf8").toLowerCase();
-  if (!headers.includes("application/json")) return {};
-  const nextBoundary = body.indexOf(Buffer.from(`\r\n--${boundary}`), headerEnd + 4);
-  if (nextBoundary < 0) return {};
-  try {
-    const parsed = JSON.parse(body.subarray(headerEnd + 4, nextBoundary).toString("utf8"));
-    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
-  } catch {
-    return {};
+  const parts: Array<{ headers: string; content: Buffer }> = [];
+  let partStart = body.indexOf(marker);
+  while (partStart >= 0) {
+    const headerStart = partStart + marker.length;
+    if (body.subarray(headerStart, headerStart + 2).toString() === "--") break;
+    if (body.subarray(headerStart, headerStart + 2).toString() !== "\r\n") return null;
+    const headerEnd = body.indexOf("\r\n\r\n", headerStart + 2);
+    if (headerEnd < 0) return null;
+    const contentStart = headerEnd + 4;
+    const nextBoundary = body.indexOf(Buffer.from(`\r\n--${boundary}`), contentStart);
+    if (nextBoundary < 0) return null;
+    parts.push({
+      headers: body
+        .subarray(headerStart + 2, headerEnd)
+        .toString("utf8")
+        .toLowerCase(),
+      content: body.subarray(contentStart, nextBoundary),
+    });
+    partStart = nextBoundary + 2;
   }
-}
-
-async function readVideoMetadata(c: Context): Promise<Record<string, unknown>> {
-  if ((c.req.header("Content-Type") ?? "").toLowerCase().includes("multipart/related")) return readMultipartJson(c);
-  return readJson(c);
+  let metadata: Record<string, unknown> | null = null;
+  let mediaBytes = 0;
+  for (const part of parts) {
+    if (part.headers.includes("application/json")) {
+      try {
+        const parsed = JSON.parse(part.content.toString("utf8"));
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+        metadata = parsed as Record<string, unknown>;
+      } catch {
+        return null;
+      }
+    } else {
+      mediaBytes += part.content.byteLength;
+    }
+  }
+  if (!metadata || !mediaBytes) return null;
+  return { metadata, mediaBytes };
 }
 
 async function videosInsert(c: Context, ctx: YouTubeRouteContext): Promise<Response> {
@@ -582,7 +601,15 @@ async function videosInsert(c: Context, ctx: YouTubeRouteContext): Promise<Respo
       },
     });
   }
-  const metadata = await readVideoMetadata(c);
+  const multipart = (c.req.header("Content-Type") ?? "").toLowerCase().includes("multipart/related")
+    ? await readMultipartUpload(c)
+    : null;
+  if ((c.req.header("Content-Type") ?? "").toLowerCase().includes("multipart/related") && !multipart) {
+    return googleError(c, 400, "The multipart request body is malformed or missing its media part.", "badRequest", {
+      domain: "youtube.video",
+    });
+  }
+  const metadata = multipart?.metadata ?? (await readJson(c));
   const mismatch = checkWriteParts(c, metadata);
   if (mismatch) return mismatch;
   const video = createVideo(ctx, auth.channelId!, metadata);
