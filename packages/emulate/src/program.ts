@@ -200,7 +200,8 @@ Instagram Platform coverage:
 Facebook Graph API coverage:
   Serves the Login dialog, code and fragment response types, user, Page, and app tokens, client-code redemption,
   debug_token, public-profile and Page reads, Page publishing, photos, videos, comments, mention replies,
-  likes, settings, roles, ratings, blocking, deterministic insights, Page search, and feed webhooks.
+  likes, settings, roles, ratings, blocking, deterministic insights, linked Instagram publishing, Page search,
+  and feed webhooks.
   Post creation validates duplicate consecutive posts, scheduled publish windows, URLs, ownership, Page tasks,
   and app-created-post mutation rules. Comments use deterministic Page-scoped user IDs.
   Unknown bearer tokens are permissive by default; set facebook.strict_scopes to enforce issued tokens and scopes.
@@ -219,7 +220,8 @@ TikTok Open API coverage:
 
 YouTube Data API coverage:
   Serves Google-style authorization with exact redirect and PKCE validation, one-hour access tokens, refresh-token
-  use and revocation, API-key public reads, channels, videos, resumable uploads, playlists, playlist items,
+  use and revocation, common Google userinfo and tokeninfo paths, API-key public reads, channels, videos,
+  multipart and resumable uploads, playlists, playlist items,
   search, comments, subscriptions, thumbnails, captions, taxonomy, activities, channel sections, and webhooks.
   Data API methods validate required part parameters, exact-one selector rules, write-body part mismatches,
   ownership, privacy visibility, duplicate playlist items and subscriptions, and ordered upload byte ranges.

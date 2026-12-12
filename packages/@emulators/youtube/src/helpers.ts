@@ -90,7 +90,7 @@ export function invalidPart(c: Context, resource: string, validParts: string[]):
 }
 
 export function parts(c: Context): string[] {
-  return splitCommaList(c.req.query("part"));
+  return [...new Set((c.req.queries("part") ?? []).flatMap(splitCommaList))];
 }
 
 export function integerParam(value: unknown): number | undefined {

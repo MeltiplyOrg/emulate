@@ -10,6 +10,7 @@ export const YOUTUBE_SCOPES = {
   forceSsl: "https://www.googleapis.com/auth/youtube.force-ssl",
   partner: "https://www.googleapis.com/auth/youtubepartner",
   channelAudit: "https://www.googleapis.com/auth/youtubepartner-channel-audit",
+  ytAnalyticsReadonly: "https://www.googleapis.com/auth/yt-analytics.readonly",
 } as const;
 
 export const DEFAULT_YOUTUBE_SCOPES = Object.values(YOUTUBE_SCOPES);
@@ -120,8 +121,9 @@ export function revokeYouTubeToken(store: Store, token: string): boolean {
   return false;
 }
 
-export function resolveYouTubeAuth(c: Context, store: Store): YouTubeAuthContext | null {
+export function resolveYouTubeAuth(c: Context, store: Store, overrideToken?: string): YouTubeAuthContext | null {
   const token =
+    overrideToken ??
     c.get("authToken") ??
     c.req
       .header("Authorization")

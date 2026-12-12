@@ -2,6 +2,8 @@ import type { Store } from "@emulators/core";
 import type {
   FacebookAlbum,
   FacebookComment,
+  FacebookInstagramMedia,
+  FacebookInstagramMediaContainer,
   FacebookLike,
   FacebookOAuthClient,
   FacebookPage,
@@ -24,6 +26,11 @@ export function getFacebookStore(store: Store) {
     videos: store.collection<FacebookVideo>("facebook.videos", ["video_id", "owner_id", "post_id"]),
     albums: store.collection<FacebookAlbum>("facebook.albums", ["album_id", "owner_id"]),
     comments: store.collection<FacebookComment>("facebook.comments", ["comment_id", "object_id", "parent_comment_id"]),
+    instagramContainers: store.collection<FacebookInstagramMediaContainer>("facebook.instagram_containers", [
+      "container_id",
+      "ig_user_id",
+    ]),
+    instagramMedia: store.collection<FacebookInstagramMedia>("facebook.instagram_media", ["media_id", "ig_user_id"]),
     likes: store.collection<FacebookLike>("facebook.likes", ["object_id", "actor_id"]),
     reviews: store.collection<FacebookReview>("facebook.reviews", ["page_id", "reviewer_user_id"]),
     oauthClients: store.collection<FacebookOAuthClient>("facebook.oauth_clients", ["client_id"]),
@@ -56,7 +63,18 @@ export function getPendingCodes(store: Store): Map<string, FacebookPendingCode> 
 
 export function nextFacebookId(
   store: Store,
-  kind: "user" | "page" | "post" | "photo" | "video" | "comment" | "album" | "like" | "subscription",
+  kind:
+    | "user"
+    | "page"
+    | "post"
+    | "photo"
+    | "video"
+    | "comment"
+    | "album"
+    | "like"
+    | "subscription"
+    | "instagram_container"
+    | "instagram_media",
 ): string {
   const counters = (() => {
     let value = store.getData<Record<string, number>>("facebook.idCounters");
@@ -76,6 +94,8 @@ export function nextFacebookId(
     album: 1015130000000000n,
     like: 1n,
     subscription: 1n,
+    instagram_container: 1790000000000000n,
+    instagram_media: 1791000000000000n,
   };
   let next = Math.max(counters[kind] ?? 0, 0);
   const lookup: Partial<Record<typeof kind, { collection: string; field: string; composite?: boolean }>> = {
@@ -86,6 +106,8 @@ export function nextFacebookId(
     video: { collection: "facebook.videos", field: "video_id" },
     comment: { collection: "facebook.comments", field: "comment_id", composite: true },
     album: { collection: "facebook.albums", field: "album_id" },
+    instagram_container: { collection: "facebook.instagram_containers", field: "container_id" },
+    instagram_media: { collection: "facebook.instagram_media", field: "media_id" },
   };
   let candidate = (bases[kind] + BigInt(next)).toString();
   const target = lookup[kind];

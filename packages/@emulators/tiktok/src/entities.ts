@@ -79,6 +79,7 @@ export interface TikTokPublish extends Entity {
   chunk_size: number;
   total_chunk_count: number;
   upload_path: string | null;
+  upload_token: string | null;
   upload_expires_at: number | null;
   video_id: string | null;
   created_unix: number;

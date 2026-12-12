@@ -339,6 +339,7 @@ describe("TikTok content posting lifecycle", () => {
     const uploadUrl = (await json(init)).data.upload_url;
     expect(uploadUrl).not.toContain("//v2/upload");
     expect(new URL(uploadUrl).pathname).toMatch(/^\/v2\/upload\/publish\//);
+    expect(new URL(uploadUrl).searchParams.get("upload_token")).toBeTruthy();
   });
 
   it("uploads chunked file content with byte accounting and creates the video only when complete", async () => {
@@ -360,7 +361,6 @@ describe("TikTok content posting lifecycle", () => {
     const firstUpload = await server.app.request(uploadUrl.toString(), {
       method: "PUT",
       headers: {
-        Authorization: `Bearer ${token}`,
         "Content-Type": "video/mp4",
         "Content-Length": String(firstChunk.byteLength),
         "Content-Range": `bytes 0-${firstChunk.byteLength - 1}/${total}`,

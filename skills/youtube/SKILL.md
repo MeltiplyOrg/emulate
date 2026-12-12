@@ -71,7 +71,8 @@ https://www.googleapis.com/auth/youtubepartner
 - `GET /youtube/v3/channels` and `PUT /youtube/v3/channels` read and update channels. List selectors enforce exactly one of `forHandle`, `forUsername`, `id`, `managedByMe`, or `mine`.
 - `GET /youtube/v3/videos`, `POST /youtube/v3/videos`, `PUT /youtube/v3/videos`, and `DELETE /youtube/v3/videos` read and mutate videos. List selectors enforce exactly one of `id`, `chart`, or `myRating`.
 - `POST /youtube/v3/videos/rate`, `GET /youtube/v3/videos/getRating`, and `POST /youtube/v3/videos/reportAbuse` model user feedback and abuse reports.
-- `POST /upload/youtube/v3/videos?uploadType=resumable` starts a resumable upload. `PUT` to the returned `Location` uploads byte ranges or probes status.
+- `POST /upload/youtube/v3/videos?uploadType=multipart` accepts multipart/related metadata plus media inserts.
+- `POST /upload/youtube/v3/videos?uploadType=resumable` starts a resumable upload. `PUT` to the returned `Location` uploads byte ranges or probes status. A probe omits `Range` until bytes arrive.
 - `GET`, `POST`, `PUT`, and `DELETE /youtube/v3/playlists` manage playlists.
 - `GET`, `POST`, `PUT`, and `DELETE /youtube/v3/playlistItems` manage playlist membership and positions.
 - `GET /youtube/v3/search` searches local public channels, videos, and playlists.
@@ -183,13 +184,14 @@ youtube:
     - owner: youtubeapitestuser@example.com
       title: Emulate Dev Channel
       handle: emulatedev
+      thumbnail_url: https://example.com/channel.jpg
   videos:
     - channel: Emulate Dev Channel
       title: Hello from the local YouTube emulator.
       description: A seeded video for local integration tests.
 ```
 
-Supported seed keys are `users`, `channels`, `videos`, `playlists`, `playlist_items`, `comments`, `subscriptions`, `captions`, `channel_sections`, `oauth_clients`, `api_keys`, `webhooks`, and `strict_scopes`. Seed references use titles, handles, channel IDs, email addresses, or explicit IDs depending on the object.
+Supported seed keys are `users`, `channels`, `videos`, `playlists`, `playlist_items`, `comments`, `subscriptions`, `captions`, `channel_sections`, `oauth_clients`, `api_keys`, `webhooks`, and `strict_scopes`. Channels also accept optional `thumbnail_url` and `banner_url` values. Seed references use titles, handles, channel IDs, email addresses, or explicit IDs depending on the object.
 
 ## Webhooks
 

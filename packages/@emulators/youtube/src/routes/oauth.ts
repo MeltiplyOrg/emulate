@@ -286,6 +286,35 @@ async function userInfo(c: Context, ctx: YouTubeRouteContext): Promise<Response>
   });
 }
 
+async function userInfoV2(c: Context, ctx: YouTubeRouteContext): Promise<Response> {
+  const auth = resolveYouTubeAuth(c, ctx.store);
+  if (!auth?.user) return oauthError(c, "invalid_token", "The access token is invalid or expired", 401);
+  return c.json({
+    id: auth.user.subject,
+    ...(hasAnyScope(auth.scopes, EMAIL_SCOPES) ? { email: auth.user.email, verified_email: true } : {}),
+    ...(hasAnyScope(auth.scopes, PROFILE_SCOPES) ? { name: auth.user.name, picture: "" } : {}),
+  });
+}
+
+async function tokenInfo(c: Context, ctx: YouTubeRouteContext): Promise<Response> {
+  const params = ["POST", "PUT", "PATCH"].includes(c.req.method) ? await readParams(c) : {};
+  const bodyToken = typeof params.access_token === "string" ? params.access_token : undefined;
+  const auth = resolveYouTubeAuth(c, ctx.store, bodyToken);
+  if (!auth?.user || !auth.record) return oauthError(c, "invalid_token", "The access token is invalid or expired", 400);
+  const expiresIn = Math.max(0, Math.floor((auth.record.expires_at - Date.now()) / 1000));
+  return c.json({
+    iss: ctx.baseUrl,
+    sub: auth.user.subject,
+    azp: auth.record.client_id,
+    aud: auth.record.client_id,
+    scope: auth.record.scopes.join(" "),
+    exp: String(Math.floor(auth.record.expires_at / 1000)),
+    expires_in: expiresIn,
+    access_type: auth.record.refresh_token ? "offline" : "online",
+    ...(hasAnyScope(auth.record.scopes, EMAIL_SCOPES) ? { email: auth.user.email, email_verified: "true" } : {}),
+  });
+}
+
 async function revoke(c: Context, ctx: YouTubeRouteContext): Promise<Response> {
   const params = await readParams(c);
   const token = typeof params.token === "string" ? params.token : (c.req.query("token") ?? "");
@@ -324,6 +353,13 @@ export function oauthRoutes(ctx: YouTubeRouteContext): void {
   app.post("/oauth2/v4/token", (c) => tokenExchange(c, ctx));
   app.get("/oauth2/v3/userinfo", (c) => userInfo(c, ctx));
   app.post("/oauth2/v3/userinfo", (c) => userInfo(c, ctx));
+  app.get("/oauth2/v2/userinfo", (c) => userInfoV2(c, ctx));
+  app.post("/oauth2/v2/userinfo", (c) => userInfoV2(c, ctx));
+  app.get("/userinfo/v2/me", (c) => userInfoV2(c, ctx));
+  app.post("/tokeninfo", (c) => tokenInfo(c, ctx));
+  app.get("/tokeninfo", (c) => tokenInfo(c, ctx));
+  app.post("/oauth2/v3/tokeninfo", (c) => tokenInfo(c, ctx));
+  app.get("/oauth2/v3/tokeninfo", (c) => tokenInfo(c, ctx));
   app.post("/oauth2/token", (c) => tokenExchange(c, ctx));
   app.post("/token", (c) => tokenExchange(c, ctx));
   app.post("/oauth2/revoke", (c) => revoke(c, ctx));

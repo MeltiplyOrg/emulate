@@ -1814,7 +1814,8 @@ Unknown nonempty bearer tokens are accepted as the seeded fallback user by defau
 - `GET`, `POST`, and `DELETE /{post-id}`, `/{photo-id}`, `/{video-id}`, `/{album-id}`, and `/{comment-id}` - object reads and supported mutations
 - `GET` and `POST /{object-id}/comments` - top-level and stream comments, replies, hiding, and deletion
 - `GET`, `POST`, and `DELETE /{object-id}/likes` - actor listings, idempotent likes, unlikes, and summary counts
-- `GET /{page-id}/insights` and `GET /{post-id}/insights` - deterministic day, week, days_28, and lifetime metrics
+- `GET /{page-id}/insights`, `GET /{post-id}/insights`, and `GET /{instagram-media-id}/insights` - deterministic day, week, days_28, and lifetime metrics
+- `POST /{ig-user-id}/media` and `POST /{ig-user-id}/media_publish` - linked Instagram media containers and publishing
 - `GET /search?type=page&q=...` - seeded Page search
 - `GET`, `POST`, and `DELETE /{page-id}/subscribed_apps` - Page webhook installation
 
@@ -1842,6 +1843,11 @@ facebook:
   pages:
     - name: Emulate Dev Page
       category: Software
+      instagram_business_account:
+        instagram_id: "17841405309211844"
+        username: instagramapitestuser
+        name: Instagram API Test User
+        profile_picture_url: https://example.com/instagram.jpg
       roles:
         - username: facebookapitestuser
           tasks: [ADVERTISE, ANALYZE, CREATE_CONTENT, MANAGE, MANAGE_LEADS, MESSAGING, MODERATE, VIEW_MONETIZATION_INSIGHTS]
@@ -1849,6 +1855,8 @@ facebook:
     - page: Emulate Dev Page
       message: Hello from the local Facebook emulator.
 ```
+
+Pages can link one Instagram professional account through `instagram_business_account`; linked accounts appear in `/me/accounts`, support `/media` and `/media_publish`, and return deterministic account and media insights.
 
 Seed references use `username` as the stable key for a configured user because Facebook people do not have public usernames. Pages, posts, photos, videos, albums, comments, reviews, OAuth clients, and webhook subscriptions can use deterministic external IDs.
 
@@ -1937,7 +1945,7 @@ When all services are started together, YouTube listens on `http://localhost:402
 
 ### OAuth and API keys
 
-The seeded OAuth client is `youtube-local-app.apps.googleusercontent.com` with secret `youtube-local-secret` and callback `http://localhost:3000/api/auth/callback/youtube`. The seeded API key is `youtube-local-api-key`. `GET /o/oauth2/v2/auth` validates the client, exact redirect URI, response type, scopes, and optional PKCE challenge. `POST /oauth2/token` exchanges single-use codes and uses reusable refresh tokens. Refresh-grant responses omit `refresh_token`. `POST` or `GET /oauth2/revoke` revokes credentials.
+The seeded OAuth client is `youtube-local-app.apps.googleusercontent.com` with secret `youtube-local-secret` and callback `http://localhost:3000/api/auth/callback/youtube`. The seeded API key is `youtube-local-api-key`. `GET /o/oauth2/v2/auth` validates the client, exact redirect URI, response type, scopes, and optional PKCE challenge. `POST /oauth2/token` exchanges single-use codes and uses reusable refresh tokens. Refresh-grant responses omit `refresh_token`. `POST` or `GET /oauth2/revoke` revokes credentials. Legacy `/o/oauth2/auth`, `/oauth2/v4/token`, `/oauth2/v3/userinfo`, `/oauth2/v2/userinfo`, `/userinfo/v2/me`, and tokeninfo endpoints support common Google OAuth clients.
 
 Unknown nonempty bearer tokens are accepted as the seeded fallback user by default. Set `youtube.strict_scopes: true` to reject tokens the emulator did not issue and to enforce expiry, revocation, and scopes. API keys passed as `key` work only for public reads; OAuth is required for `mine` selectors and writes.
 
@@ -1946,6 +1954,7 @@ Unknown nonempty bearer tokens are accepted as the seeded fallback user by defau
 - `GET` and `PUT /youtube/v3/channels` - channel reads and updates with exact-one selector validation
 - `GET`, `POST`, `PUT`, and `DELETE /youtube/v3/videos` - video reads and mutation with exact-one selector validation
 - `POST /youtube/v3/videos/rate`, `GET /youtube/v3/videos/getRating`, and `POST /youtube/v3/videos/reportAbuse` - feedback and abuse reports
+- `POST /upload/youtube/v3/videos?uploadType=multipart` - multipart/related metadata plus media inserts
 - `POST /upload/youtube/v3/videos?uploadType=resumable` - upload sessions with `Location`, byte-range chunks, 308 probes, and 201 completion
 - `GET`, `POST`, `PUT`, and `DELETE /youtube/v3/playlists` and `/youtube/v3/playlistItems` - playlist and membership management
 - `GET /youtube/v3/search` - local channel, video, and playlist search
@@ -1981,13 +1990,14 @@ youtube:
     - owner: youtubeapitestuser@example.com
       title: Emulate Dev Channel
       handle: emulatedev
+      thumbnail_url: https://example.com/channel.jpg
   videos:
     - channel: Emulate Dev Channel
       title: Hello from the local YouTube emulator.
       description: A seeded video for local integration tests.
 ```
 
-Supported seed keys are `users`, `channels`, `videos`, `playlists`, `playlist_items`, `comments`, `subscriptions`, `captions`, `channel_sections`, `oauth_clients`, `api_keys`, `webhooks`, and `strict_scopes`.
+Supported seed keys are `users`, `channels`, `videos`, `playlists`, `playlist_items`, `comments`, `subscriptions`, `captions`, `channel_sections`, `oauth_clients`, `api_keys`, `webhooks`, and `strict_scopes`. Channels also accept optional `thumbnail_url` and `banner_url` values.
 
 ### Control and inspection
 

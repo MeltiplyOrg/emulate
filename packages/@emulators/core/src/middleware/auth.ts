@@ -85,6 +85,25 @@ export interface AuthFallback {
  */
 export type RequestTokenReader = (c: Context) => string | undefined | Promise<string | undefined>;
 
+export async function readFormBodyToken(c: Context, key = "access_token"): Promise<string | undefined> {
+  if (!["POST", "PUT", "PATCH", "DELETE"].includes(c.req.method)) return undefined;
+  const contentType = c.req.header("Content-Type") ?? "";
+  if (!contentType.includes("application/x-www-form-urlencoded") && !contentType.includes("multipart/form-data")) {
+    return undefined;
+  }
+  try {
+    if (contentType.includes("multipart/form-data")) {
+      const form = await c.req.raw.clone().formData();
+      const value = form.get(key);
+      return typeof value === "string" ? value.trim() || undefined : undefined;
+    }
+    const text = await c.req.raw.clone().text();
+    return new URLSearchParams(text).get(key)?.trim() || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export function authMiddleware(
   tokens: TokenMap,
   appKeyResolver?: AppKeyResolver,

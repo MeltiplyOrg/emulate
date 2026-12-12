@@ -56,7 +56,8 @@ Unknown nonempty bearer tokens are accepted as the seeded fallback user by defau
 | Objects | Post, photo, video, album, and comment reads, supported updates, deletion, and field selection |
 | Comments | Top-level and stream listing, chronological summaries, replies, hiding, deletion, and mention replies using `@[id]` |
 | Likes | Like, unlike, actor listings, and `summary=true` total counts |
-| Insights | `GET /{page-id}/insights` and `GET /{post-id}/insights` with deterministic metric values |
+| Insights | `GET /{page-id}/insights`, `GET /{post-id}/insights`, and linked Instagram account or media insights with deterministic metric values |
+| Linked Instagram | `POST /{ig-user-id}/media` and `POST /{ig-user-id}/media_publish` for Pages seeded with `instagram_business_account` |
 | Discovery | `GET /search?type=page&q=...` for seeded Pages |
 | Webhooks | `GET`, `POST`, and `DELETE /{page-id}/subscribed_apps`, with Page-shaped `feed` webhook payloads |
 
@@ -94,6 +95,11 @@ facebook:
   pages:
     - name: Emulate Dev Page
       category: Software
+      instagram_business_account:
+        instagram_id: "17841405309211844"
+        username: instagramapitestuser
+        name: Instagram API Test User
+        profile_picture_url: https://example.com/instagram.jpg
       roles:
         - username: facebookapitestuser
           tasks: [ADVERTISE, ANALYZE, CREATE_CONTENT, MANAGE, MANAGE_LEADS, MESSAGING, MODERATE, VIEW_MONETIZATION_INSIGHTS]
@@ -101,6 +107,8 @@ facebook:
     - page: Emulate Dev Page
       message: Hello from the local Facebook emulator.
 ```
+
+Pages can link one Instagram professional account through `instagram_business_account`; linked accounts appear in `/me/accounts`, support `/media` and `/media_publish`, and return deterministic account and media insights.
 
 Seed references use `username` as the stable key for a configured user because Facebook people do not have public usernames. The `key` field controls that reference; when omitted, it is derived from the email address or name. Pages, posts, photos, videos, albums, comments, reviews, OAuth clients, and webhook subscriptions can be seeded with deterministic external IDs.
 

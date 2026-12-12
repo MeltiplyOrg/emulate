@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { Context, Hono, AppEnv, Store, TokenMap, WebhookDispatcher } from "@emulators/core";
 import {
   constantTimeSecretEqual,
@@ -185,8 +186,11 @@ async function tokenExchange(c: Context, ctx: TikTokRouteContext): Promise<Respo
     if (pending.code_challenge) {
       const verifier = typeof params.code_verifier === "string" ? params.code_verifier : "";
       const method = pending.code_challenge_method ?? "plain";
-      const challenge = method === "S256" ? sha256Base64Url(verifier) : verifier;
-      if (!verifier || challenge !== pending.code_challenge)
+      const challenges =
+        method === "S256"
+          ? new Set([sha256Base64Url(verifier), createHash("sha256").update(verifier).digest("hex")])
+          : new Set([verifier]);
+      if (!verifier || !challenges.has(pending.code_challenge))
         return oauthError(c, "invalid_grant", "PKCE code_verifier does not match");
     }
     const user = getTikTokStore(ctx.store).users.findOneBy("open_id", pending.open_id);
