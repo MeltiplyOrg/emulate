@@ -1,0 +1,122 @@
+---
+title: "TikTok Open API"
+navTitle: "TikTok"
+---
+
+TikTok Open API emulation with Login Kit OAuth, token rotation, user info, video reads, creator info, direct video and photo posting, Creator Inbox uploads, byte-ranged file upload, publish status, comments, Research API reads, webhooks, field selection, and cursor pagination. No request leaves the machine.
+
+## Start
+
+```bash
+# TikTok only (starts on http://localhost:4000)
+npx emulate --service tiktok
+
+# TikTok on its zero-config port
+npx emulate --service tiktok --port 4021
+```
+
+When all services are started together, TikTok listens on `http://localhost:4021`. The emulator serves the Login Kit authorization host and the Open API paths on one local origin.
+
+## URL mapping
+
+| Real TikTok URL | Emulator URL |
+| --- | --- |
+| `https://www.tiktok.com/v2/auth/authorize/` | `$TIKTOK_EMULATOR_URL/v2/auth/authorize/` |
+| `https://open.tiktokapis.com/v2/oauth/token/` | `$TIKTOK_EMULATOR_URL/v2/oauth/token/` |
+| `https://open.tiktokapis.com/v2/user/info/` | `$TIKTOK_EMULATOR_URL/v2/user/info/` |
+| `https://open.tiktokapis.com/v2/video/list/` | `$TIKTOK_EMULATOR_URL/v2/video/list/` |
+| `https://open.tiktokapis.com/v2/post/publish/video/init/` | `$TIKTOK_EMULATOR_URL/v2/post/publish/video/init/` |
+| `https://open-upload.tiktokapis.com/...` | The `upload_url` returned by the emulator |
+
+## OAuth
+
+The seeded client is `tiktok-local-app` with secret `tiktok-local-secret` and callback `http://localhost:3000/api/auth/callback/tiktok`.
+
+The authorization flow works like TikTok Login Kit:
+
+1. Open `/v2/auth/authorize/` with `client_key`, `redirect_uri`, `response_type=code`, a comma-separated `scope`, and optional `state`.
+2. Choose a seeded local user. Cancellation redirects with `error=access_denied` and an error description.
+3. Receive a single-use code plus the comma-separated `scopes` and original `state` at the exact registered redirect URI.
+4. POST form fields to `/v2/oauth/token/` with `grant_type=authorization_code`, the client credentials, matching redirect URI, code, and `code_verifier` when PKCE was used.
+5. Refresh access tokens with `grant_type=refresh_token`. Refresh tokens rotate on every successful call, and the replaced pair stops working immediately.
+6. Revoke credentials with `/v2/oauth/revoke/`.
+7. Create a Research API client token with `grant_type=client_credentials` at `/v2/oauth/token/` or `/v2/oauth/client_credentials/`.
+
+Access tokens expire after two hours. Refresh tokens expire after 180 days. Token responses contain `access_token`, `expires_in`, `refresh_token`, `refresh_expires_in`, `open_id`, comma-separated `scope`, and `token_type: Bearer`. OAuth errors use the documented `error`, `error_description`, and `log_id` object.
+
+Unknown nonempty bearer tokens are accepted as the seeded fallback user by default. Set `tiktok.strict_scopes: true` to reject tokens the emulator did not issue and to enforce expiry, revocation, and scopes.
+
+## API coverage
+
+| Area | Routes and behavior |
+| --- | --- |
+| User info | `GET` or `POST /v2/user/info/` with required field selection and scope-gated profile and stats fields |
+| Videos | `POST /v2/video/list/` and `POST /v2/video/query/` with ownership checks, field selection, video-count limits, and millisecond cursors |
+| Creator info | `POST /v2/post/publish/creator_info/query/` with privacy and interaction options |
+| Direct video posts | `POST /v2/post/publish/video/init/` with pull-from-URL and file-upload sources |
+| Photo posts | `POST /v2/post/publish/content/init/` with one to 35 image URLs and cover-index validation |
+| Creator Inbox | `POST /v2/post/publish/inbox/video/init/` with the local five-item pending-share cap |
+| Uploads | `PUT` to the returned upload URL using video content types, `Content-Length`, and ordered `Content-Range` chunks |
+| Status | `POST /v2/post/publish/status/fetch/` with ownership checks and lifecycle transitions |
+| Comments | `POST /v2/comment/publish/` and `POST /v2/comment/delete/` for owned comments, including replies |
+| Research | `POST /v2/research/video/query/`, `/v2/research/video/comment/list/`, and `/v2/research/user/info/` with client credentials |
+
+The Research API client token uses the `clt.` prefix. Research video queries support username, video ID, keyword, hashtag, and creation-date clauses. Research comment listing requires exactly one of `video_id` or `comment_id` and returns index cursors.
+
+## Publishing behavior
+
+Direct video posts support `DIRECT_POST` and `MEDIA_UPLOAD` post modes. Inbox initialization always creates a pending share. Pull-from-URL initialization validates HTTP or HTTPS media URLs. File upload initialization validates `video_size`, `chunk_size`, and `total_chunk_count`; chunks must be uploaded in byte order and cannot overlap. Upload URLs expire after 24 hours.
+
+Photo initialization requires `source: PULL_FROM_URL`, valid image URLs, and a valid `photo_cover_index`. Privacy levels are validated against the media type. Clients seeded with `unaudited: true` can publish only `SELF_ONLY` content and otherwise receive `unaudited_client_can_only_post_to_private_accounts`.
+
+When a direct post completes, the emulator creates a local video or photo object with read-after-write visibility in the display API. Inbox uploads move to `SEND_TO_USER_INBOX` without creating a public post. Statuses use `PROCESSING_UPLOAD`, `PROCESSING_DOWNLOAD`, `SEND_TO_USER_INBOX`, `PUBLISH_COMPLETE`, and `FAILED`. The status response preserves TikTok's documented `publicaly_available_post_id` spelling.
+
+## Response behavior
+
+Open API responses use `{ "data": ..., "error": { "code": "ok", "message": "", "log_id": "..." } }`. Error responses use the same shape with provider codes such as `invalid_param`, `access_token_invalid`, `scope_not_authorized`, `invalid_publish_id`, and `token_not_authorized_for_specified_publish_id`.
+
+TikTok object IDs are int64-sized decimal strings. The emulator allocates them with bigint-backed counters so they do not lose precision in TypeScript. Video list cursors are millisecond timestamps, while Research API cursors are numeric indexes. Most display and research reads require a comma-separated `fields` query parameter and reject unknown fields.
+
+## Seed config
+
+```yaml
+tiktok:
+  strict_scopes: false
+  publish_processing_ms: 0
+  oauth_clients:
+    - client_key: tiktok-local-app
+      client_secret: tiktok-local-secret
+      name: Local TikTok App
+      redirect_uris:
+        - http://localhost:3000/api/auth/callback/tiktok
+  users:
+    - username: tiktokapitestuser
+      display_name: TikTok API Test User
+      bio_description: Local test profile
+  videos:
+    - username: tiktokapitestuser
+      title: Hello from the local TikTok emulator.
+      video_description: Hello from the local TikTok emulator. #emulation
+```
+
+Seeded users can define `open_id`, `union_id`, profile fields, and counters. Seeded videos can define external `id`, timestamps, media metadata, engagement counts, privacy, and media type. Seeded comments can target videos and parent comments. OAuth clients and webhook subscriptions support deterministic local credentials.
+
+`strict_scopes` rejects tokens the emulator did not issue and enforces expiry, revocation, and requested scopes. `publish_processing_ms` keeps pull-from-URL publishes in a processing state for the specified number of milliseconds. Seed references use `username` to connect videos and comments to users.
+
+## Webhooks
+
+Seed `tiktok.webhooks` with callback URL, events, secret, and active state. Completed, failed, and inbox-delivered publishes dispatch `post.publish.complete`, `post.publish.failed`, and `post.publish.inbox_delivered` payloads with the client key, user open ID, publish ID, creation time, post type, and publish type.
+
+## Control and inspection
+
+- `GET /_tiktok` opens the TikTok inspector.
+- `GET /_tiktok/content` inspects videos, comments, and publish records.
+- `GET /_tiktok/oauth` inspects OAuth clients and redacted token metadata.
+- `GET /_tiktok/webhooks` inspects webhook configuration and deliveries.
+- `GET /_tiktok/state` returns redacted JSON state.
+- `GET /_tiktok/webhook-deliveries` returns delivery records.
+- `POST /_tiktok/reset` restores the configured seed and clears tokens, publish records, and runtime objects.
+
+## Limits
+
+The emulator models the public Open API rather than TikTok's internal media pipeline. It does not download or transcode media, detect spam, enforce active-user caps, audit URL ownership, or apply production rate-limit scoring. Creator-info availability is deterministic. Comment writing is a functional local subset because the developer-lane API is write-only. Research query operators cover the documented high-value fields and do not reproduce the full ranking or indexing behavior of TikTok's production corpus.

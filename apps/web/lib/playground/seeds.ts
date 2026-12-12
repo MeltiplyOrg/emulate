@@ -75,6 +75,20 @@ export const fallbackUsers: Record<string, AuthFallback> = {
       "pages_read_engagement",
     ],
   },
+  tiktok: {
+    login: "tiktokapitestuser",
+    id: 1,
+    scopes: [
+      "user.info.basic",
+      "user.info.profile",
+      "user.info.stats",
+      "video.list",
+      "video.publish",
+      "video.upload",
+      "research.data.basic",
+      "research.data.video",
+    ],
+  },
   twilio: { login: "AC00000000000000000000000000000000", id: 1, scopes: [] },
   vercel: { login: "admin", id: 1, scopes: [] },
 };
@@ -173,6 +187,16 @@ export const seeds: Record<string, Record<string, unknown> | undefined> = {
       {
         client_id: "emu_facebook_client_id",
         client_secret: "emu_facebook_client_secret",
+        name: "emulate playground",
+        redirect_uris: [signInFlow, `${origin}/playground/flows/oauth-sign-in`],
+      },
+    ],
+  },
+  tiktok: {
+    oauth_clients: [
+      {
+        client_key: "emu_tiktok_client_key",
+        client_secret: "emu_tiktok_client_secret",
         name: "emulate playground",
         redirect_uris: [signInFlow, `${origin}/playground/flows/oauth-sign-in`],
       },

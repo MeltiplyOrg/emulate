@@ -78,6 +78,7 @@
     "@emulators/threads": "workspace:*",
     "@emulators/instagram": "workspace:*",
     "@emulators/facebook": "workspace:*",
+    "@emulators/tiktok": "workspace:*",
     "@emulators/clerk": "workspace:*",
     "@emulators/linear": "workspace:*",
     "@emulators/twilio": "workspace:*",

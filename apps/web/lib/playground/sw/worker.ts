@@ -29,6 +29,7 @@ import * as shopify from "@emulators/shopify";
 import * as slack from "@emulators/slack";
 import * as stripe from "@emulators/stripe";
 import * as threads from "@emulators/threads";
+import * as tiktok from "@emulators/tiktok";
 import * as twilio from "@emulators/twilio";
 import * as vercel from "@emulators/vercel";
 import * as webauthn from "@emulators/webauthn";
@@ -79,6 +80,7 @@ const emulators: Record<string, AdapterEmulatorModule> = {
   slack,
   stripe,
   threads,
+  tiktok,
   twilio,
   vercel,
   webauthn,

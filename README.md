@@ -40,6 +40,7 @@ All services listen on IPv4 loopback (`127.0.0.1`) by default. No config file ne
 - **Threads** on `http://localhost:4018`
 - **Instagram** on `http://localhost:4019`
 - **Facebook** on `http://localhost:4020`
+- **TikTok** on `http://localhost:4021`
 
 Stripe webhooks configured with a secret include a `Stripe-Signature` header signed over the timestamp and raw request body.
 
@@ -273,7 +274,7 @@ afterAll(() => Promise.all([github.close(), vercel.close()]))
 
 | Option | Default | Description |
 |--------|---------|-------------|
-| `service` | *(required)* | Service name: `'vercel'`, `'github'`, `'google'`, `'slack'`, `'apple'`, `'microsoft'`, `'okta'`, `'aws'`, `'resend'`, `'stripe'`, `'mongoatlas'`, `'clerk'`, `'linear'`, `'twilio'`, `'ai'`, `'expo'`, `'webauthn'`, `'shopify'`, `'threads'`, or `'instagram'` |
+| `service` | *(required)* | Service name: `'vercel'`, `'github'`, `'google'`, `'slack'`, `'apple'`, `'microsoft'`, `'okta'`, `'aws'`, `'resend'`, `'stripe'`, `'mongoatlas'`, `'clerk'`, `'linear'`, `'twilio'`, `'ai'`, `'expo'`, `'webauthn'`, `'shopify'`, `'threads'`, `'instagram'`, `'facebook'`, or `'tiktok'` |
 | `port` | `4000` | Port for the HTTP server |
 | `hostname` | `127.0.0.1` | Listening address for built-in and custom emulators |
 | `seed` | none | Inline seed data (same shape as YAML config) |
@@ -1853,6 +1854,72 @@ Seed references use `username` as the stable key for a configured user because F
 ### Control and inspection
 
 `GET /_facebook` opens the inspector. `GET /_facebook/graph`, `GET /_facebook/oauth`, `GET /_facebook/webhooks`, `GET /_facebook/state`, and `GET /_facebook/webhook-deliveries` expose local state with secrets redacted. `POST /_facebook/reset` restores the configured seed and clears tokens, runtime objects, blocked-user state, and Page app installations.
+
+## TikTok Open API
+
+Stateful TikTok Open API emulation with Login Kit OAuth, token rotation, user info, video reads, creator info, direct video and photo posts, Creator Inbox drafts, byte-ranged uploads, publish status, comments, Research API reads, webhooks, field selection, and cursor pagination.
+
+### Start
+
+```bash
+# TikTok only (defaults to http://localhost:4000)
+npx emulate --service tiktok
+```
+
+When all services are started together, TikTok listens on `http://localhost:4021`.
+
+### OAuth
+
+The seeded client is `tiktok-local-app` with secret `tiktok-local-secret` and callback `http://localhost:3000/api/auth/callback/tiktok`. `GET /v2/auth/authorize/` validates the client, exact redirect URI, response type, scopes, and optional PKCE challenge. The local approval page redirects with a single-use code, comma-separated scopes, and state. Cancellation redirects with `error=access_denied`.
+
+`POST /v2/oauth/token/` exchanges authorization codes and rotates refresh tokens. Access tokens expire after two hours, refresh tokens expire after 180 days, and replaced credentials stop working immediately. `POST /v2/oauth/revoke/` revokes tokens. `grant_type=client_credentials` creates a Research API client token with the `clt.` prefix.
+
+Unknown nonempty bearer tokens are accepted as the seeded fallback user by default. Set `tiktok.strict_scopes: true` to reject tokens the emulator did not issue and to enforce expiry, revocation, and scopes.
+
+### Endpoints
+
+- `GET` and `POST /v2/user/info/` - required user field selection with scope-gated profile and stats fields
+- `POST /v2/video/list/` and `POST /v2/video/query/` - owned video reads, field validation, ownership checks, count limits, and cursors
+- `POST /v2/post/publish/creator_info/query/` - creator privacy and interaction options
+- `POST /v2/post/publish/video/init/` - direct and Creator Inbox video initialization
+- `POST /v2/post/publish/content/init/` - photo post initialization with image-count and cover-index validation
+- `POST /v2/post/publish/inbox/video/init/` - pending Creator Inbox shares with the five-item local cap
+- `PUT` to the returned upload URL - byte-ranged video chunks with ordered byte accounting
+- `POST /v2/post/publish/status/fetch/` - publish lifecycle, failure metadata, and `publicaly_available_post_id`
+- `POST /v2/comment/publish/` and `POST /v2/comment/delete/` - comments and replies owned by the authorized user
+- `POST /v2/research/video/query/`, `/v2/research/video/comment/list/`, and `/v2/research/user/info/` - Research API reads with client credentials
+
+Content posting validates privacy levels, interaction booleans, unaudited-client privacy, URL schemes, upload chunk size and order, and publish-ID ownership. File uploads require video content types, `Content-Length`, and exact `Content-Range` values. Completed direct posts become visible in the display API. Inbox posts move to `SEND_TO_USER_INBOX` without creating public posts.
+
+Open API responses use `{ "data": ..., "error": { "code": "ok", "message": "", "log_id": "..." } }`. Errors use provider codes such as `invalid_param`, `access_token_invalid`, `scope_not_authorized`, `invalid_publish_id`, and `token_not_authorized_for_specified_publish_id`. TikTok object IDs are int64-sized decimal strings generated without JavaScript precision loss.
+
+### Seed config
+
+```yaml
+tiktok:
+  strict_scopes: false
+  publish_processing_ms: 0
+  oauth_clients:
+    - client_key: tiktok-local-app
+      client_secret: tiktok-local-secret
+      name: Local TikTok App
+      redirect_uris:
+        - http://localhost:3000/api/auth/callback/tiktok
+  users:
+    - username: tiktokapitestuser
+      display_name: TikTok API Test User
+      bio_description: Local test profile
+  videos:
+    - username: tiktokapitestuser
+      title: Hello from the local TikTok emulator.
+      video_description: Hello from the local TikTok emulator. #emulation
+```
+
+Seed references use `username` to connect videos and comments to users. Users, videos, comments, OAuth clients, and webhook subscriptions can use deterministic external IDs. `publish_processing_ms` keeps pull-from-URL publishes in a processing state for the specified number of milliseconds.
+
+### Control and inspection
+
+`GET /_tiktok` opens the inspector. `GET /_tiktok/content`, `GET /_tiktok/oauth`, `GET /_tiktok/webhooks`, `GET /_tiktok/state`, and `GET /_tiktok/webhook-deliveries` expose local state with secrets redacted. `POST /_tiktok/reset` restores the configured seed and clears tokens, publish records, and runtime objects.
 
 ## Apple Sign In
 
