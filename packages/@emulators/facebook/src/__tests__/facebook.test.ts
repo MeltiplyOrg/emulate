@@ -834,6 +834,12 @@ it("creates and publishes Instagram media containers through the Facebook Graph 
   expect(container.status).toBe(200);
   const containerBody = await json(container);
   expect(containerBody.id).toBeTruthy();
+  const storyContainer = await api(
+    server,
+    `/v25.0/17841405309211844/media`,
+    form({ media_type: "STORIES", image_url: "https://example.com/story.jpg" }),
+  );
+  expect(storyContainer.status).toBe(200);
   const status = await api(server, `/v25.0/${containerBody.id}?fields=status_code,status`);
   expect(status.status).toBe(200);
   expect((await json(status)).status_code).toBe("FINISHED");
