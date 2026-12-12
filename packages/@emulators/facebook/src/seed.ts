@@ -434,6 +434,8 @@ export function applyFacebookConfig(store: Store, config: FacebookSeedConfig): v
     fs.videos,
     fs.albums,
     fs.comments,
+    fs.instagramContainers,
+    fs.instagramMedia,
     fs.likes,
     fs.reviews,
     fs.oauthClients,
