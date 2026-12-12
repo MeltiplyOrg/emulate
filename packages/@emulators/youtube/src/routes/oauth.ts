@@ -53,7 +53,7 @@ const PROFILE_SCOPES = ["profile", "https://www.googleapis.com/auth/userinfo.pro
 const EMAIL_SCOPES = ["email", "https://www.googleapis.com/auth/userinfo.email"];
 const GOOGLE_IDENTITY_SCOPES = [OPENID_SCOPE, ...PROFILE_SCOPES, ...EMAIL_SCOPES];
 const keyPairPromise = generateKeyPair("RS256");
-const KID = "emulate-youtube-google-1";
+const KID = randomToken("emulate-youtube-google-key");
 
 function hasAnyScope(scopes: string[], accepted: string[]): boolean {
   return accepted.some((scope) => scopes.includes(scope));
@@ -246,7 +246,7 @@ async function tokenExchange(c: Context, ctx: YouTubeRouteContext): Promise<Resp
       expires_in: 3600,
       ...(issued.refreshToken ? { refresh_token: issued.refreshToken } : {}),
       ...(issued.record.scopes.includes(OPENID_SCOPE)
-        ? { id_token: await createIdToken(user, clientId!, issued.record.scopes, pending.nonce, ctx.baseUrl) }
+        ? { id_token: await createIdToken(user, clientId!, issued.record.scopes, pending.nonce, oauthBaseUrl(ctx)) }
         : {}),
       scope: issued.record.scopes.join(" "),
       token_type: "Bearer",
@@ -272,6 +272,10 @@ async function tokenExchange(c: Context, ctx: YouTubeRouteContext): Promise<Resp
   return oauthError(c, "unsupported_grant_type", "Use authorization_code or refresh_token");
 }
 
+function oauthBaseUrl(ctx: YouTubeRouteContext): string {
+  return ctx.baseUrl.replace(/\/+$/, "");
+}
+
 async function userInfo(c: Context, ctx: YouTubeRouteContext): Promise<Response> {
   const auth = resolveYouTubeAuth(c, ctx.store);
   if (!auth?.user) return oauthError(c, "invalid_token", "The access token is invalid or expired", 401);
@@ -294,12 +298,12 @@ export function oauthRoutes(ctx: YouTubeRouteContext): void {
   const { app } = ctx;
   app.get("/.well-known/openid-configuration", (c) =>
     c.json({
-      issuer: ctx.baseUrl,
-      authorization_endpoint: `${ctx.baseUrl}/o/oauth2/v2/auth`,
-      token_endpoint: `${ctx.baseUrl}/oauth2/token`,
-      userinfo_endpoint: `${ctx.baseUrl}/oauth2/v3/userinfo`,
-      revocation_endpoint: `${ctx.baseUrl}/oauth2/revoke`,
-      jwks_uri: `${ctx.baseUrl}/oauth2/v3/certs`,
+      issuer: oauthBaseUrl(ctx),
+      authorization_endpoint: `${oauthBaseUrl(ctx)}/o/oauth2/v2/auth`,
+      token_endpoint: `${oauthBaseUrl(ctx)}/oauth2/token`,
+      userinfo_endpoint: `${oauthBaseUrl(ctx)}/oauth2/v3/userinfo`,
+      revocation_endpoint: `${oauthBaseUrl(ctx)}/oauth2/revoke`,
+      jwks_uri: `${oauthBaseUrl(ctx)}/oauth2/v3/certs`,
       response_types_supported: ["code"],
       subject_types_supported: ["public"],
       id_token_signing_alg_values_supported: ["RS256"],
@@ -319,6 +323,7 @@ export function oauthRoutes(ctx: YouTubeRouteContext): void {
   app.post("/o/oauth2/v2/auth/callback", (c) => authorizeCallback(c, ctx));
   app.post("/oauth2/v4/token", (c) => tokenExchange(c, ctx));
   app.get("/oauth2/v3/userinfo", (c) => userInfo(c, ctx));
+  app.post("/oauth2/v3/userinfo", (c) => userInfo(c, ctx));
   app.post("/oauth2/token", (c) => tokenExchange(c, ctx));
   app.post("/token", (c) => tokenExchange(c, ctx));
   app.post("/oauth2/revoke", (c) => revoke(c, ctx));
