@@ -197,7 +197,7 @@ async function tokenExchange(c: Context, ctx: TikTokRouteContext): Promise<Respo
 
   if (grantType === "refresh_token") {
     const refreshToken = typeof params.refresh_token === "string" ? params.refresh_token : "";
-    const rotated = rotateRefreshToken(ctx.store, ctx.tokenMap, refreshToken);
+    const rotated = rotateRefreshToken(ctx.store, ctx.tokenMap, refreshToken, clientKey);
     if (!rotated) return oauthError(c, "invalid_grant", "Refresh token is invalid or expired", 401);
     return c.json(
       tokenResponse(

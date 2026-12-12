@@ -149,6 +149,24 @@ describe("TikTok OAuth and user info", () => {
     expect(rotated.access_token).not.toBe(first.access_token);
     expect(rotated.refresh_token).not.toBe(first.refresh_token);
 
+    getTikTokStore(server.store).oauthClients.insert({
+      client_key: "other-tiktok-client",
+      client_secret: "other-secret",
+      name: "Other client",
+      redirect_uris: [],
+      unaudited: false,
+    });
+    const wrongClient = await server.app.request(
+      `${base}/v2/oauth/token/`,
+      form({
+        client_key: "other-tiktok-client",
+        client_secret: "other-secret",
+        grant_type: "refresh_token",
+        refresh_token: rotated.refresh_token,
+      }),
+    );
+    expect(wrongClient.status).toBe(401);
+
     const oldAccess = await api(server, `/v2/user/info/?fields=open_id`, {}, first.access_token);
     expect(oldAccess.status).toBe(401);
     expect(await json(oldAccess)).toMatchObject({ error: { code: "access_token_invalid" } });

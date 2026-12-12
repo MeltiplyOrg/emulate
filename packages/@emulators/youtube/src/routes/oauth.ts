@@ -217,6 +217,7 @@ async function tokenExchange(c: Context, ctx: YouTubeRouteContext): Promise<Resp
       ctx.store,
       ctx.tokenMap,
       typeof params.refresh_token === "string" ? params.refresh_token : "",
+      clientId,
     );
     if (!refreshed) return oauthError(c, "invalid_grant", "Refresh token is invalid or expired", 401);
     return c.json({
