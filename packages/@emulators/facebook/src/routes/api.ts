@@ -1989,11 +1989,18 @@ function createInstagramMediaContainer(
   else if (requestedType === "REELS" || requestedType === "STORIES") mediaType = requestedType;
   else if (videoUrl || requestedType === "VIDEO") mediaType = "VIDEO";
   else mediaType = "IMAGE";
-  const mediaUrl = mediaType === "IMAGE" ? imageUrl : videoUrl;
+  const mediaUrl = mediaType === "IMAGE" ? imageUrl : mediaType === "STORIES" ? (videoUrl ?? imageUrl) : videoUrl;
   if (mediaType === "CAROUSEL") {
     if (!children.length) return invalidParameterError(c, "children is required for carousel media.");
   } else if (!mediaUrl) {
-    return invalidParameterError(c, mediaType === "IMAGE" ? "image_url is required." : "video_url is required.");
+    return invalidParameterError(
+      c,
+      mediaType === "IMAGE"
+        ? "image_url is required."
+        : mediaType === "STORIES"
+          ? "image_url or video_url is required."
+          : "video_url is required.",
+    );
   }
   if (mediaUrl && !isHttpUrl(mediaUrl)) return invalidParameterError(c, "Media URL must be a valid HTTP or HTTPS URL.");
   const caption = typeof params.caption === "string" ? params.caption : null;
