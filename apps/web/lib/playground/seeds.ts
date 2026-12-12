@@ -20,6 +20,22 @@ export const fallbackUsers: Record<string, AuthFallback> = {
   shopify: { login: "shopify_storefront", id: 1, scopes: [] },
   slack: { login: "U000000001", id: 1, scopes: [] },
   stripe: { login: "sk_test_admin", id: 1, scopes: [] },
+  threads: {
+    login: "threadsapitestuser",
+    id: 1,
+    scopes: [
+      "threads_basic",
+      "threads_content_publish",
+      "threads_manage_replies",
+      "threads_read_replies",
+      "threads_manage_insights",
+      "threads_keyword_search",
+      "threads_delete",
+      "threads_profile_discovery",
+      "threads_location_search",
+      "threads_manage_mentions",
+    ],
+  },
   twilio: { login: "AC00000000000000000000000000000000", id: 1, scopes: [] },
   vercel: { login: "admin", id: 1, scopes: [] },
 };
@@ -379,6 +395,52 @@ export const seeds: Record<string, Record<string, unknown> | undefined> = {
       { id: "price_stickers", product_name: "Emulate Sticker Pack", currency: "usd", unit_amount: 800 },
       { id: "price_mug", product_name: "Emulate Mug", currency: "usd", unit_amount: 1500 },
       { id: "price_tshirt", product_name: "Emulate T-Shirt", currency: "usd", unit_amount: 2500 },
+    ],
+  },
+  threads: {
+    oauth_clients: [
+      {
+        client_id: "emu_threads_client_id",
+        client_secret: "emu_threads_client_secret",
+        name: "emulate playground",
+        redirect_uris: [signInFlow, `${origin}/playground/flows/oauth-sign-in`],
+      },
+    ],
+    users: [
+      {
+        id: "17841405793187218",
+        username: "threadsapitestuser",
+        name: "Threads API Test User",
+        biography: "Playground Threads profile",
+      },
+      {
+        id: "17841400000000001",
+        username: "meta",
+        name: "Meta",
+        biography: "The official Meta profile.",
+        is_verified: true,
+        followers_count: 1000000,
+      },
+    ],
+    posts: [
+      {
+        username: "threadsapitestuser",
+        text: "Hello from the Threads playground.",
+        timestamp: "2026-01-01T12:00:00.000Z",
+      },
+      {
+        username: "meta",
+        text: "Connect with what you love to make things happen.",
+        timestamp: "2026-01-01T13:00:00.000Z",
+      },
+    ],
+    locations: [
+      {
+        name: "Ho Chi Minh City",
+        address: "Ho Chi Minh City, Vietnam",
+        latitude: 10.8231,
+        longitude: 106.6297,
+      },
     ],
   },
   twilio: {

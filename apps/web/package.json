@@ -34,6 +34,7 @@
     "@emulators/shopify": "workspace:*",
     "@emulators/slack": "workspace:*",
     "@emulators/stripe": "workspace:*",
+    "@emulators/threads": "workspace:*",
     "@emulators/twilio": "workspace:*",
     "@emulators/vercel": "workspace:*",
     "@emulators/webauthn": "workspace:*",

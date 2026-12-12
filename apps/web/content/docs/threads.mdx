@@ -1,0 +1,123 @@
+---
+title: "Threads API"
+navTitle: "Threads"
+---
+
+Threads API emulation with local OAuth, app-scoped users, publishing containers, posts, replies, mentions, ghost posts, deletion, search, insights, webhooks, oEmbed, and rolling quota accounting. No request leaves the machine.
+
+## Start
+
+```bash
+# Threads only (starts on http://localhost:4000)
+npx emulate --service threads
+
+# Threads on its zero-config port
+npx emulate --service threads --port 4018
+```
+
+When all services are started together, Threads listens on `http://localhost:4018`. API routes are available at the root and under `/v1.0`, matching the `graph.threads.com` API shape.
+
+## URL mapping
+
+| Real Threads URL | Emulator URL |
+| --- | --- |
+| `https://www.threads.com/oauth/authorize` | `$THREADS_EMULATOR_URL/oauth/authorize` |
+| `https://graph.threads.com/oauth/access_token` | `$THREADS_EMULATOR_URL/oauth/access_token` |
+| `https://graph.threads.com/v1.0/me` | `$THREADS_EMULATOR_URL/v1.0/me` |
+| `https://graph.threads.net/v1.0/me` | `$THREADS_EMULATOR_URL/v1.0/me` |
+
+## OAuth
+
+The seeded client is `threads-local-app` with secret `threads-local-secret` and callback `http://localhost:3000/api/auth/callback/threads`.
+
+The authorization flow works like the Threads authorization window:
+
+1. Open `/oauth/authorize` with `client_id`, `redirect_uri`, `scope`, and `response_type=code`.
+2. Choose a seeded local user. The emulator redirects with `code`, optional `state`, and the trailing `#_` fragment used by Threads.
+3. Exchange the code with form POST `/oauth/access_token` using `client_id`, `client_secret`, `grant_type=authorization_code`, `redirect_uri`, and `code`.
+4. Exchange the short-lived token with GET `/access_token?grant_type=th_exchange_token&client_secret=<SECRET>&access_token=<TOKEN>`.
+5. Refresh an eligible long-lived token with GET `/refresh_access_token?grant_type=th_refresh_token&access_token=<TOKEN>`.
+
+Cancellation redirects with `error=access_denied`, `error_reason=user_denied`, and the documented error description. Codes are single use and expire after one hour. Reused or unknown codes return the documented `OAuthException` shape.
+
+`GET /oauth/access_token` with `grant_type=client_credentials` returns an app access token in the `TH|<client_id>|<client_secret>` format. `GET /debug_token` returns app, user, scope, and expiry metadata in the documented `data` object.
+
+Unknown nonempty bearer tokens are accepted as the seeded fallback user by default. Set `threads.strict_scopes: true` to reject tokens the emulator did not issue and to enforce expiry, revocation, and scopes.
+
+## API coverage
+
+| Area | Routes and behavior |
+| --- | --- |
+| Profiles | `GET /me` and `GET /{threads-user-id}` with field selection |
+| Posts | `GET /{threads-user-id}/threads`, media object reads, chronological ordering, time filters, cursors |
+| Publishing | `POST /{threads-user-id}/threads`, `GET /{container-id}`, `POST /{threads-user-id}/threads_publish` |
+| Replies | `GET /{threads-user-id}/replies`, `GET /{media-id}/replies`, `GET /{media-id}/conversation`, pending replies, approval, hiding |
+| Mentions | `GET /{threads-user-id}/mentions` |
+| Ghost posts | `GET /{threads-user-id}/ghost_posts` and expiration metadata |
+| Reposts | `POST /{threads-media-id}/repost` creates a `REPOST_FACADE` object |
+| Deletion | `DELETE /{threads-media-id}` returns `success` and `deleted_id` |
+| Search | `GET /keyword_search`, `GET /location_search`, `GET /profile_lookup`, `GET /profile_posts` |
+| Insights | `GET /{media-id}/insights` and `GET /{threads-user-id}/threads_insights` |
+| Embeds | `GET /oembed` returns embed HTML and provider metadata |
+| Quotas | `GET /{threads-user-id}/threads_publishing_limit` tracks rolling post, reply, delete, and location-search usage |
+
+### Publishing behavior
+
+Publishing supports `TEXT`, `IMAGE`, `VIDEO`, and `CAROUSEL` containers. It validates required media URLs, the 500 UTF-8 byte text limit, topic tags, reply controls, locations, ghost-post constraints, two to twenty carousel children, carousel-item ownership and reuse, boolean spellings, alt-text length, country-code syntax, and attachment object shapes.
+
+Containers follow the documented `EXPIRED`, `ERROR`, `FINISHED`, `IN_PROGRESS`, and `PUBLISHED` statuses. Containers expire after 24 hours. Set `publish_processing_ms` in seed config to keep new containers in `IN_PROGRESS` briefly. Repeating a publish request for an already published container returns the original media id rather than publishing twice.
+
+`auto_publish_text=true` publishes eligible text containers immediately. Link attachments, GIF attachments, poll attachments, alt text, spoiler state, reply approval, audience controls, geolocation restrictions, and cross-share flags are accepted or validated according to their documented shapes. Media URLs are validated syntactically but are not downloaded.
+
+## Response behavior
+
+Errors use Meta Graph-style envelopes with `error.message`, `error.type`, `error.code`, optional `error_subcode`, optional user-facing messages, and `fbtrace_id`. Missing tokens, invalid fields, permissions, missing objects, validation failures, and rate limits return distinct local errors in that shape.
+
+Field lists support comma-separated fields and nested field syntax for objects such as `children`, `quoted_post`, and `reposted_post`. Numeric ids are serialized as strings in API objects. Pagination uses opaque cursors with `paging.cursors` and generated `next` and `previous` URLs.
+
+## Seed config
+
+```yaml
+threads:
+  strict_scopes: false
+  publish_processing_ms: 0
+  oauth_clients:
+    - client_id: threads-local-app
+      client_secret: threads-local-secret
+      name: Local Threads App
+      redirect_uris:
+        - http://localhost:3000/api/auth/callback/threads
+  users:
+    - username: threadsapitestuser
+      name: Threads API Test User
+      biography: Local test profile
+  posts:
+    - username: threadsapitestuser
+      text: Hello from the local Threads emulator.
+      timestamp: 2026-01-01T12:00:00.000Z
+  locations:
+    - name: Ho Chi Minh City
+      address: Ho Chi Minh City, Vietnam
+      latitude: 10.8231
+      longitude: 106.6297
+```
+
+Posts can seed media type, media URLs, reply relationships, quote and repost relationships, carousel children, metrics, topics, locations, visibility, spoiler state, alt text, link attachments, and ghost-post state. Numeric external ids can be supplied, but the emulator normally allocates Threads-style numeric id strings without JavaScript integer precision loss.
+
+## Webhooks
+
+Seed `threads.webhooks` with callback URL, verify token, and fields. Publish, reply, moderate, delete, and mention events dispatch local webhook payloads through the shared emulator webhook dispatcher. Inspect configured subscriptions and deliveries in the control UI.
+
+## Control and inspection
+
+- `GET /_threads` opens the Threads inspector.
+- `GET /_threads/media` inspects media objects.
+- `GET /_threads/oauth` inspects OAuth clients, codes, and redacted token metadata.
+- `GET /_threads/webhooks` inspects webhook configuration.
+- `GET /_threads/state` returns redacted JSON state.
+- `GET /_threads/webhook-deliveries` returns delivery records.
+- `POST /_threads/reset` restores the configured seed and clears tokens, quota events, and runtime objects.
+
+## Limits
+
+The emulator does not download or transcode media, contact Threads, enforce real audience relationships, display real ads or recommendations, or replicate Meta account review and app-review behavior. Attachment URLs are validated syntactically but are not fetched. Metrics are deterministic local counters rather than measurements of real distribution.

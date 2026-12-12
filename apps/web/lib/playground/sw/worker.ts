@@ -26,6 +26,7 @@ import * as resend from "@emulators/resend";
 import * as shopify from "@emulators/shopify";
 import * as slack from "@emulators/slack";
 import * as stripe from "@emulators/stripe";
+import * as threads from "@emulators/threads";
 import * as twilio from "@emulators/twilio";
 import * as vercel from "@emulators/vercel";
 import * as webauthn from "@emulators/webauthn";
@@ -73,6 +74,7 @@ const emulators: Record<string, AdapterEmulatorModule> = {
   shopify,
   slack,
   stripe,
+  threads,
   twilio,
   vercel,
   webauthn,

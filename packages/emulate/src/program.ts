@@ -178,6 +178,16 @@ Shopify Storefront API coverage:
   Use 'npx emulate --service shopify --portless' for https://shopify.emulate.localhost with SDKs that require HTTPS.
   Docs: https://emulate.dev/docs/shopify
 
+Threads API coverage:
+  Serves OAuth authorization, code exchange, long-lived token exchange and refresh, debug_token, profiles,
+  publishing containers, posts, replies, mentions, ghost posts, deletion, reposts, keyword and location search,
+  profile discovery, insights, webhooks, oEmbed, and rolling quota accounting at root and /v1.0 paths.
+  Containers validate media requirements, text and alt-text limits, carousel structure, reply and ghost-post rules,
+  locations, country codes, and attachment shapes. Repeating a publish call returns the original media id.
+  Unknown bearer tokens are permissive by default; set threads.strict_scopes to enforce issued tokens and scopes.
+  Inspect media, OAuth state, webhooks, and redacted state at /_threads; reset with POST /_threads/reset.
+  Docs: https://emulate.dev/docs/threads
+
 Microsoft OAuth coverage:
   Refresh tokens are bound to the issuing client and require its client_id and client_secret, or client_secret_basic.
   Legacy refresh records without a stored client binding remain supported.

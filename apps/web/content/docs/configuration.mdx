@@ -566,3 +566,32 @@ webauthn:
 ## Custom emulators
 
 Custom definitions created with `defineEmulator` from `emulate` work in the CLI, in-process tests, and both framework adapters. The same definition provides typed state, HTTP handlers, reset, versioned snapshots, and optional inspection/persistence. See [Custom emulators](/docs/custom-emulators) for the quickstart, API reference, and complete lifecycle semantics.
+
+## Threads Seed Config
+
+```yaml
+threads:
+  strict_scopes: false
+  publish_processing_ms: 0
+  oauth_clients:
+    - client_id: threads-local-app
+      client_secret: threads-local-secret
+      name: Local Threads App
+      redirect_uris:
+        - http://localhost:3000/api/auth/callback/threads
+  users:
+    - username: threadsapitestuser
+      name: Threads API Test User
+      biography: Local test profile
+  posts:
+    - username: threadsapitestuser
+      text: Hello from the local Threads emulator.
+      timestamp: 2026-01-01T12:00:00.000Z
+  locations:
+    - name: Ho Chi Minh City
+      address: Ho Chi Minh City, Vietnam
+      latitude: 10.8231
+      longitude: 106.6297
+```
+
+`strict_scopes` rejects tokens the emulator did not issue and enforces expiry, revocation, and requested scopes. `publish_processing_ms` keeps newly created publishing containers in `IN_PROGRESS` for the specified number of milliseconds. Seeded posts reference their owner with `username`. See the [Threads documentation](/docs/threads) for OAuth, publishing, reply management, search, insights, webhooks, and control routes.
