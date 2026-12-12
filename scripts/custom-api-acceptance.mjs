@@ -367,6 +367,51 @@ await api.close();
   console.log(
     "HTTP, inspector reset, watch dependencies, syntax/setup recovery, runtime fixtures, generated identity retention, and shutdown passed.",
   );
+
+  const socialServices = ["threads", "instagram", "facebook", "tiktok", "youtube"];
+  const socialPorts = {};
+  for (const service of socialServices) socialPorts[service] = await port();
+  await writeFile(
+    join(consumer, "social-ci.config.yaml"),
+    `services:\n${socialServices
+      .map((service) => `  ${service}:\n    emulator: ${service}\n    port: ${socialPorts[service]}`)
+      .join("\n")}\n`,
+  );
+  output = "";
+  child = spawn(process.execPath, [cli, "start", "--config", "social-ci.config.yaml"], {
+    cwd: consumer,
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  child.stdout.on("data", (data) => {
+    output += data;
+  });
+  child.stderr.on("data", (data) => {
+    output += data;
+  });
+  await waitFor(() => output.includes("Ready."), "social emulator startup");
+  const headers = { Authorization: "Bearer ci-token" };
+  async function expectSocialJson(service, path, check) {
+    const response = await fetch(`http://localhost:${socialPorts[service]}${path}`, { headers });
+    if (response.status !== 200) assert.fail(`${service} returned ${response.status}: ${await response.text()}`);
+    check(await response.json());
+  }
+  await expectSocialJson("threads", "/v1.0/me?fields=id,username", (body) => {
+    assert.equal(body.username, "threadsapitestuser");
+  });
+  await expectSocialJson("instagram", "/v27.0/me?fields=id,username", (body) => {
+    assert.equal(body.username, "instagramapitestuser");
+  });
+  await expectSocialJson("facebook", "/v27.0/me?fields=id,name", (body) => {
+    assert.equal(body.name, "Facebook API Test User");
+  });
+  await expectSocialJson("tiktok", "/v2/user/info/?fields=open_id,username", (body) => {
+    assert.equal(body.data.user.username, "tiktokapitestuser");
+  });
+  await expectSocialJson("youtube", "/youtube/v3/channels?part=snippet&mine=true", (body) => {
+    assert.ok(body.items.length > 0);
+  });
+  await stop();
+  console.log("Packed CLI started all five social providers and served representative CI API reads.");
   passed = true;
 } finally {
   await stop();
