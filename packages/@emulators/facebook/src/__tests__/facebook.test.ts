@@ -840,6 +840,18 @@ it("creates and publishes Instagram media containers through the Facebook Graph 
     form({ media_type: "STORIES", image_url: "https://example.com/story.jpg" }),
   );
   expect(storyContainer.status).toBe(200);
+  const firstChild = await json(
+    await api(server, `/v25.0/17841405309211844/media`, form({ image_url: "https://example.com/one.jpg" })),
+  );
+  const secondChild = await json(
+    await api(server, `/v25.0/17841405309211844/media`, form({ image_url: "https://example.com/two.jpg" })),
+  );
+  const carouselContainer = await api(
+    server,
+    `/v25.0/17841405309211844/media`,
+    form({ media_type: "CAROUSEL", children: `${firstChild.id},${secondChild.id}` }),
+  );
+  expect(carouselContainer.status).toBe(200);
   const status = await api(server, `/v25.0/${containerBody.id}?fields=status_code,status`);
   expect(status.status).toBe(200);
   expect((await json(status)).status_code).toBe("FINISHED");
@@ -860,6 +872,15 @@ it("creates and publishes Instagram media containers through the Facebook Graph 
   const accountInsights = await api(server, `/v25.0/17841405309211844/insights?metric=follower_count,reach&period=day`);
   expect(accountInsights.status).toBe(200);
   expect((await json(accountInsights)).data.map((metric: any) => metric.name)).toEqual(["follower_count", "reach"]);
+  const carouselPublish = await api(
+    server,
+    `/v25.0/17841405309211844/media_publish`,
+    form({ creation_id: (await json(carouselContainer)).id }),
+  );
+  expect(carouselPublish.status).toBe(200);
+  const carouselMedia = await api(server, `/v25.0/${(await json(carouselPublish)).id}?fields=id,children`);
+  expect((await json(carouselMedia)).children.data).toEqual([{ id: firstChild.id }, { id: secondChild.id }]);
+
   const mediaInsights = await api(server, `/v25.0/${publishedBody.id}/insights?metric=views,reach,likes,comments`);
   expect(mediaInsights.status).toBe(200);
   expect((await json(mediaInsights)).data.map((metric: any) => metric.name)).toEqual([
@@ -949,6 +970,7 @@ describe("Facebook webhooks, strict scopes, and reset", () => {
       caption: null,
       media_type: "IMAGE",
       media_url: "https://example.com/image.jpg",
+      children: [],
       permalink: "https://www.instagram.com/p/1791000000000001/",
       timestamp: new Date().toISOString(),
       like_count: 0,

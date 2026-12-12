@@ -60,6 +60,7 @@ export interface FacebookInstagramMedia extends Entity {
   caption: string | null;
   media_type: "IMAGE" | "VIDEO" | "CAROUSEL" | "REELS" | "STORIES";
   media_url: string | null;
+  children: string[];
   permalink: string;
   timestamp: string;
   like_count: number;

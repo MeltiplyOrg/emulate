@@ -1353,6 +1353,7 @@ async function objectGet(c: Context<AppEnv>, ctx: FacebookApiContext): Promise<R
       "like_count",
       "comments_count",
       "username",
+      "children",
     ]);
     const invalid = requireKnownFields(c, fields, allowed);
     if (invalid) return invalid;
@@ -1370,6 +1371,7 @@ async function objectGet(c: Context<AppEnv>, ctx: FacebookApiContext): Promise<R
       like_count: resolved.media.like_count,
       comments_count: resolved.media.comments_count,
       username: account?.username,
+      children: { data: resolved.media.children.map((id) => ({ id })) },
     };
     return c.json(selectObjectFields(full, fields));
   }
@@ -2049,6 +2051,7 @@ function publishInstagramMedia(
     caption: container.caption,
     media_type: container.media_type,
     media_url: container.media_url,
+    children: [...container.children],
     permalink: `https://www.instagram.com/p/${mediaId}/`,
     timestamp: now,
     like_count: 0,
