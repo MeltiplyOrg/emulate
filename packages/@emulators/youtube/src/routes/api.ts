@@ -284,9 +284,12 @@ async function videosList(c: Context, ctx: YouTubeRouteContext): Promise<Respons
   return c.json(
     listResponse(
       "video",
-      selected.page.map((video) =>
-        selectResource(serializeVideo(video, channelTitle(ctx, video.channel_id)), parts(c)),
-      ),
+      selected.page.map((video) => {
+        const resource = serializeVideo(video, channelTitle(ctx, video.channel_id));
+        if (resource.status && typeof resource.status === "object" && !Array.isArray(resource.status))
+          delete (resource.status as Record<string, unknown>).containsSyntheticMedia;
+        return selectResource(resource, parts(c));
+      }),
       items.length,
       selected.next,
       selected.prev,

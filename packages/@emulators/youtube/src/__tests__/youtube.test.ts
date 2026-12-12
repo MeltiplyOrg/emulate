@@ -383,6 +383,7 @@ describe("YouTube channels and videos", () => {
     const listedVideo = (await json(listed)).items[0];
     expect(listedVideo.id).toBe(video.id);
     expect(listedVideo.processingDetails.processingStatus).toBe("succeeded");
+    expect(listedVideo.status.containsSyntheticMedia).toBeUndefined();
   });
 
   it("marks direct video inserts as processed", async () => {
