@@ -3,6 +3,7 @@ import { apple } from "./apple";
 import { aws } from "./aws";
 import { clerk } from "./clerk";
 import { expo } from "./expo";
+import { facebook } from "./facebook";
 import { github } from "./github";
 import { google } from "./google";
 import { instagram } from "./instagram";
@@ -29,6 +30,7 @@ export const consoleServices: ConsoleService[] = [
   aws,
   clerk,
   expo,
+  facebook,
   github,
   google,
   instagram,

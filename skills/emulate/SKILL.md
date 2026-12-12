@@ -38,6 +38,7 @@ All services listen on IPv4 loopback (`127.0.0.1`) by default:
 | Shopify   | 4017        |
 | Threads   | 4018        |
 | Instagram | 4019        |
+| Facebook  | 4020        |
 
 ## CLI
 
@@ -116,7 +117,7 @@ For GitHub App tests, inspect secret-free minted installation-token metadata at 
 
 | Option | Default | Description |
 |--------|---------|-------------|
-| `service` | *(required)* | `'vercel'`, `'github'`, `'google'`, `'slack'`, `'apple'`, `'microsoft'`, `'okta'`, `'aws'`, `'resend'`, `'stripe'`, `'mongoatlas'`, `'clerk'`, `'linear'`, `'twilio'`, `'ai'`, or `'webauthn'` |
+| `service` | *(required)* | `'vercel'`, `'github'`, `'google'`, `'slack'`, `'apple'`, `'microsoft'`, `'okta'`, `'aws'`, `'resend'`, `'stripe'`, `'mongoatlas'`, `'clerk'`, `'linear'`, `'twilio'`, `'ai'`, `'expo'`, `'webauthn'`, `'shopify'`, `'threads'`, `'instagram'`, or `'facebook'` |
 | `port` | `4000` | Port for the HTTP server |
 | `hostname` | `127.0.0.1` | Listening address for built-in and custom emulators |
 | `seed` | none | Inline seed data (same shape as YAML config) |
@@ -450,6 +451,63 @@ ai:
           name: get_weather
           arguments: { city: Paris }
 
+threads:
+  oauth_clients:
+    - client_id: threads-local-app
+      client_secret: threads-local-secret
+      name: Local Threads App
+      redirect_uris:
+        - http://localhost:3000/api/auth/callback/threads
+  users:
+    - username: threadsapitestuser
+      name: Threads API Test User
+      biography: Local test profile
+  posts:
+    - username: threadsapitestuser
+      text: Hello from the local Threads emulator.
+
+instagram:
+  oauth_clients:
+    - client_id: instagram-local-app
+      client_secret: instagram-local-secret
+      name: Local Instagram App
+      redirect_uris:
+        - http://localhost:3000/api/auth/callback/instagram
+  users:
+    - username: instagramapitestuser
+      name: Instagram API Test User
+      biography: Local test profile
+      account_type: BUSINESS
+  media:
+    - username: instagramapitestuser
+      caption: Hello from the local Instagram emulator. #emulation
+      media_type: IMAGE
+      media_product_type: FEED
+      media_url: https://example.com/image.jpg
+
+facebook:
+  oauth_clients:
+    - client_id: facebook-local-app
+      client_secret: facebook-local-secret
+      name: Local Facebook App
+      redirect_uris:
+        - http://localhost:3000/api/auth/callback/facebook
+  users:
+    - key: facebookapitestuser
+      first_name: Facebook
+      last_name: User
+      name: Facebook API Test User
+      email: facebookapitestuser@example.com
+  pages:
+    - name: Emulate Dev Page
+      category: Software
+      roles:
+        - username: facebookapitestuser
+          tasks: [ADVERTISE, ANALYZE, CREATE_CONTENT, MANAGE, MANAGE_LEADS, MESSAGING, MODERATE, VIEW_MONETIZATION_INSIGHTS]
+  posts:
+    - page: Emulate Dev Page
+      message: Hello from the local Facebook emulator.
+
 webauthn:
   rp_id: localhost
 ```
@@ -519,6 +577,9 @@ APPLE_EMULATOR_URL=http://localhost:4004
 MICROSOFT_EMULATOR_URL=http://localhost:4005
 AWS_EMULATOR_URL=http://localhost:4007
 LINEAR_EMULATOR_URL=http://localhost:4012
+THREADS_EMULATOR_URL=http://localhost:4018
+INSTAGRAM_EMULATOR_URL=http://localhost:4019
+FACEBOOK_EMULATOR_URL=http://localhost:4020
 ```
 
 Then use these in your app to construct API and OAuth URLs. See each service's skill for SDK-specific override instructions.
