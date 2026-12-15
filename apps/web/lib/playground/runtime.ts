@@ -77,16 +77,28 @@ function workerControlsPage(): Promise<void> {
       updateViaCache: "none",
     });
     const deadline = Date.now() + START_TIMEOUT_MS;
+    const reloadKey = `emulate-playground-worker-reload:${BUILD}`;
     let askedForUpdate = false;
+    let claimAttempts = 0;
     while (!(await workerAnswers())) {
       if (Date.now() > deadline) throw new Error(START_FAILED);
       registration.active?.postMessage(CLAIM_MESSAGE);
+      if (registration.active?.state === "activated" && !navigator.serviceWorker.controller) {
+        claimAttempts += 1;
+        if (claimAttempts === 10 && !sessionStorage.getItem(reloadKey)) {
+          sessionStorage.setItem(reloadKey, "1");
+          window.location.reload();
+        }
+      } else {
+        claimAttempts = 0;
+      }
       if (!askedForUpdate) {
         askedForUpdate = true;
         void registration.update().catch(() => undefined);
       }
       await new Promise((resolve) => setTimeout(resolve, 200));
     }
+    sessionStorage.removeItem(reloadKey);
   })();
   workerReady.catch(() => {
     workerReady = undefined;
@@ -148,11 +160,13 @@ export function getEmulator(name: string): Promise<Emulator> {
 }
 
 /** Resets a service's emulator to fresh seed data. Requests made after this call wait for the reset. */
-export function resetEmulator(name: string): void {
+export function resetEmulator(name: string): Promise<void> {
   const reset = getEmulator(name).then(async (emulator) => {
-    await fetch(`${EMULATOR_MOUNT}/${RESET_SEGMENT}/${name}`, { method: "POST" });
+    const response = await fetch(`${EMULATOR_MOUNT}/${RESET_SEGMENT}/${name}`, { method: "POST" });
+    if (!response.ok) throw new Error(`The emulator reset failed with status ${response.status}.`);
     return emulator;
   });
   reset.catch(() => running.delete(name));
   running.set(name, reset);
+  return reset.then(() => undefined);
 }
