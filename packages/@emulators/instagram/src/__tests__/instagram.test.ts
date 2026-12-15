@@ -412,6 +412,34 @@ describe("Instagram publishing", () => {
     });
   });
 
+  it("accepts OAuth scheme credentials when shared fallback auth is configured", async () => {
+    const server = createServer(instagramPlugin, {
+      baseUrl: base,
+      fallbackUser: { login: "instagramapitestuser", id: 1, scopes: [] },
+    });
+    instagramPlugin.seed?.(server.store, base);
+    seedFromConfig(server.store, base, { strict_scopes: true }, server.webhooks);
+    const users = server.store.collection<any>("instagram.users", ["instagram_id", "username"]);
+    const user = users.findOneBy("instagram_id", testUserId);
+    const scopedToken = issueUserToken(server.store, undefined, user, "instagram-local-app", [
+      "instagram_business_basic",
+      "instagram_business_content_publish",
+    ]);
+
+    const response = await server.app.request(`${base}/v27.0/me/media`, {
+      method: "POST",
+      headers: {
+        Authorization: `OAuth ${scopedToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        media_type: "REELS",
+        upload_type: "resumable",
+      }),
+    });
+    expect(response.status).toBe(200);
+  });
+
   it("reports upload offset mismatches with the documented debug envelope", async () => {
     const server = setup();
     const create = await api(server, "/v27.0/me/media", jsonBody({ media_type: "REELS", upload_type: "resumable" }));
