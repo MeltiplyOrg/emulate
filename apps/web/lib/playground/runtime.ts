@@ -45,9 +45,11 @@ export interface Emulator {
 
 const running = new Map<string, Promise<Emulator>>();
 let workerReady: Promise<void> | undefined;
+let workerKeepAlive: number | undefined;
 
 const START_FAILED = "The playground could not start its emulators. Reload the page.";
 const START_TIMEOUT_MS = 15000;
+const WORKER_KEEPALIVE_INTERVAL_MS = 10000;
 const BUILD = process.env.NEXT_PUBLIC_PLAYGROUND_BUILD ?? "";
 
 /** True when the worker that answers emulator URLs for this page was built with it. False while no worker, or an older one, answers. */
@@ -58,6 +60,14 @@ async function workerAnswers(): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+function startWorkerKeepAlive(): void {
+  if (workerKeepAlive !== undefined) return;
+  workerKeepAlive = window.setInterval(() => {
+    if (!navigator.serviceWorker.controller) return;
+    void fetch(`${EMULATOR_MOUNT}/${PING_SEGMENT}`, { cache: "no-store" }).catch(() => undefined);
+  }, WORKER_KEEPALIVE_INTERVAL_MS);
 }
 
 /**
@@ -85,8 +95,9 @@ function workerControlsPage(): Promise<void> {
       registration.active?.postMessage(CLAIM_MESSAGE);
       if (registration.active?.state === "activated" && !navigator.serviceWorker.controller) {
         claimAttempts += 1;
-        if (claimAttempts === 10 && !sessionStorage.getItem(reloadKey)) {
-          sessionStorage.setItem(reloadKey, "1");
+        const lastReload = Number(sessionStorage.getItem(reloadKey) ?? "0");
+        if (claimAttempts === 5 && Date.now() - lastReload > 60000) {
+          sessionStorage.setItem(reloadKey, String(Date.now()));
           window.location.reload();
         }
       } else {
@@ -99,6 +110,7 @@ function workerControlsPage(): Promise<void> {
       await new Promise((resolve) => setTimeout(resolve, 200));
     }
     sessionStorage.removeItem(reloadKey);
+    startWorkerKeepAlive();
   })();
   workerReady.catch(() => {
     workerReady = undefined;
