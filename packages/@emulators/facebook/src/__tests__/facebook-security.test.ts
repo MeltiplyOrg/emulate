@@ -41,6 +41,39 @@ describe("Facebook permission boundaries", () => {
     expect((await ownAccounts.json()).data[0].access_token).toEqual(expect.any(String));
   });
 
+  it("hides unpublished Page drafts from users without content tasks", async () => {
+    const server = setup();
+    const ownerToken = userToken(server, "102245991210130", [
+      "public_profile",
+      "pages_show_list",
+      "pages_read_engagement",
+      "pages_manage_posts",
+    ]);
+    const outsiderToken = userToken(server, "102245000000001", ["public_profile", "pages_read_engagement"]);
+    const created = await api(server, "/v25.0/1353269864728879/feed", ownerToken, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message: "Draft hidden from outsiders", published: false }),
+    });
+    expect(created.status).toBe(200);
+    const draftId = (await created.json()).id;
+
+    const outsiderRead = await api(server, `/v25.0/${draftId}?fields=id,message,is_published`, outsiderToken);
+    expect(outsiderRead.status).toBe(403);
+    const ownerRead = await api(server, `/v25.0/${draftId}?fields=id,message,is_published`, ownerToken);
+    expect(ownerRead.status).toBe(200);
+
+    const outsiderFeed = await api(
+      server,
+      "/v25.0/1353269864728879/feed?fields=id,message,is_published",
+      outsiderToken,
+    );
+    expect(outsiderFeed.status).toBe(200);
+    expect((await outsiderFeed.json()).data.map((post: any) => post.id)).not.toContain(draftId);
+    const ownerFeed = await api(server, "/v25.0/1353269864728879/feed?fields=id,message,is_published", ownerToken);
+    expect((await ownerFeed.json()).data.map((post: any) => post.id)).toContain(draftId);
+  });
+
   it("does not reuse a broader cached Page token for a narrower authorization", async () => {
     const server = setup();
     const broadUserToken = userToken(server, "102245991210130", [
