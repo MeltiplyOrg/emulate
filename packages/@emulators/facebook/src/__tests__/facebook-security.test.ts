@@ -19,6 +19,10 @@ function api(server: Server, path: string, accessToken: string, init: RequestIni
   return server.app.request(`${base}${path}`, { ...init, headers });
 }
 
+async function json(response: Response): Promise<any> {
+  return response.json();
+}
+
 function userToken(server: Server, facebookId: string, scopes: string[]): string {
   const user = getFacebookStore(server.store).users.findOneBy("facebook_id", facebookId)!;
   return issueUserToken(server.store, undefined, user, "facebook-local-app", scopes);
@@ -38,7 +42,7 @@ describe("Facebook permission boundaries", () => {
       userToken(server, "102245991210130", ["public_profile", "pages_show_list"]),
     );
     expect(ownAccounts.status).toBe(200);
-    expect((await ownAccounts.json()).data[0].access_token).toEqual(expect.any(String));
+    expect((await json(ownAccounts)).data[0].access_token).toEqual(expect.any(String));
   });
 
   it("rejects crossposts of unpublished videos owned by another Page", async () => {
@@ -176,7 +180,7 @@ describe("Facebook permission boundaries", () => {
       body: JSON.stringify({ message: "Draft hidden from outsiders", published: false }),
     });
     expect(created.status).toBe(200);
-    const draftId = (await created.json()).id;
+    const draftId = (await json(created)).id;
 
     const outsiderRead = await api(server, `/v25.0/${draftId}?fields=id,message,is_published`, outsiderToken);
     expect(outsiderRead.status).toBe(403);
@@ -189,9 +193,9 @@ describe("Facebook permission boundaries", () => {
       outsiderToken,
     );
     expect(outsiderFeed.status).toBe(200);
-    expect((await outsiderFeed.json()).data.map((post: any) => post.id)).not.toContain(draftId);
+    expect((await json(outsiderFeed)).data.map((post: any) => post.id)).not.toContain(draftId);
     const ownerFeed = await api(server, "/v25.0/1353269864728879/feed?fields=id,message,is_published", ownerToken);
-    expect((await ownerFeed.json()).data.map((post: any) => post.id)).toContain(draftId);
+    expect((await json(ownerFeed)).data.map((post: any) => post.id)).toContain(draftId);
   });
 
   it("does not reuse a broader cached Page token for a narrower authorization", async () => {
@@ -207,8 +211,8 @@ describe("Facebook permission boundaries", () => {
     const narrowAccounts = await api(server, "/v25.0/me/accounts", narrowUserToken);
     expect(broadAccounts.status).toBe(200);
     expect(narrowAccounts.status).toBe(200);
-    const broadPageToken = (await broadAccounts.json()).data[0].access_token;
-    const narrowPageToken = (await narrowAccounts.json()).data[0].access_token;
+    const broadPageToken = (await json(broadAccounts)).data[0].access_token;
+    const narrowPageToken = (await json(narrowAccounts)).data[0].access_token;
     expect(narrowPageToken).not.toBe(broadPageToken);
     expect(getAccessTokens(server.store).get(narrowPageToken)?.scopes).toEqual(["public_profile", "pages_show_list"]);
   });
