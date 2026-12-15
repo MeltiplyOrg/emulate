@@ -22,6 +22,10 @@ function youtubeState(store: Store) {
     users: ys.users.all(),
     channels: ys.channels.all(),
     videos: ys.videos.all(),
+    live_broadcasts: ys.liveBroadcasts.all(),
+    live_streams: ys.liveStreams
+      .all()
+      .map((stream) => ({ ...stream, stream_name: `${stream.stream_name.slice(0, 8)}...` })),
     playlists: ys.playlists.all(),
     playlist_items: ys.playlistItems.all(),
     comments: ys.comments.all(),
@@ -67,6 +71,25 @@ function inspectorBody(store: Store, webhooks: WebhookDispatcher, tab: string): 
         comment_count: item.comment_count,
       })),
       ["video_id", "title", "channel_id", "privacy_status", "view_count", "comment_count"],
+    )}<h2>Live broadcasts</h2>${table(
+      ys.liveBroadcasts.all().map((item) => ({
+        broadcast_id: item.broadcast_id,
+        title: item.title,
+        channel_id: item.channel_id,
+        life_cycle_status: item.life_cycle_status,
+        privacy_status: item.privacy_status,
+        bound_stream_id: item.bound_stream_id,
+      })),
+      ["broadcast_id", "title", "channel_id", "life_cycle_status", "privacy_status", "bound_stream_id"],
+    )}<h2>Live streams</h2>${table(
+      ys.liveStreams.all().map((item) => ({
+        stream_id: item.stream_id,
+        title: item.title,
+        channel_id: item.channel_id,
+        stream_status: item.stream_status,
+        is_reusable: item.is_reusable,
+      })),
+      ["stream_id", "title", "channel_id", "stream_status", "is_reusable"],
     )}<h2>Comments</h2>${table(
       ys.comments.all().map((item) => ({
         comment_id: item.comment_id,

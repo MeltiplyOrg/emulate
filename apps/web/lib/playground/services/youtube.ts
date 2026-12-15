@@ -7,7 +7,7 @@ const JSON_AUTH = { ...JSON_HEADERS, ...BEARER };
 const signInFlow = "https://playground.emulate.local/playground/flows/oauth-sign-in";
 const redirectUri = `redirect_uri=${encodeURIComponent(signInFlow)}`;
 const youtubeScopes = encodeURIComponent(
-  "https://www.googleapis.com/auth/youtube https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.force-ssl",
+  "https://www.googleapis.com/auth/youtube https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.force-ssl https://www.googleapis.com/auth/yt-analytics.readonly",
 );
 
 const variables: ConsoleVariable[] = [
@@ -33,6 +33,8 @@ const variables: ConsoleVariable[] = [
   { name: "new_playlist_id", label: "Created playlist ID", hint: "Filled in when you create a playlist." },
   { name: "new_item_id", label: "Created playlist item ID", hint: "Filled in when you add a video to a playlist." },
   { name: "upload_url", label: "Upload URL", hint: "Filled in when you initialize a resumable upload." },
+  { name: "broadcast_id", label: "Live broadcast ID", hint: "Filled in when you create a live broadcast." },
+  { name: "stream_id", label: "Live stream ID", hint: "Filled in when you create a live stream." },
   { name: "thread_id", label: "Comment thread ID", hint: "Filled in when you create a comment thread." },
   { name: "comment_id", label: "Comment ID", hint: "Filled in when you create a comment reply." },
   { name: "subscription_id", label: "Subscription ID", hint: "Filled in when you list subscriptions." },
@@ -40,7 +42,7 @@ const variables: ConsoleVariable[] = [
   { name: "section_id", label: "Channel section ID", hint: "Filled in when you create a channel section." },
 ];
 
-/** YouTube Data API v3 requests for the request console: OAuth, channels, videos, uploads, playlists, comments, subscriptions, captions, taxonomy, and control. */
+/** YouTube Data API v3 requests for the request console: OAuth, channels, videos, uploads, live broadcasts, playlists, comments, subscriptions, captions, taxonomy, and control. */
 export const youtube: ConsoleService = {
   name: "youtube",
   label: "YouTube",
@@ -177,6 +179,80 @@ export const youtube: ConsoleService = {
           path: "{{upload_url}}",
           headers: { ...BEARER, "Content-Type": "video/mp4", "Content-Range": "bytes 0-10/11" },
           body: "hello-video",
+        },
+      ],
+    },
+    {
+      title: "Live broadcasts",
+      presets: [
+        {
+          label: "Create live broadcast",
+          description: "Creates an auto-starting live broadcast and captures its broadcast id.",
+          method: "POST",
+          path: "/youtube/v3/liveBroadcasts?part=snippet,status,contentDetails",
+          headers: JSON_AUTH,
+          body: JSON.stringify({
+            snippet: {
+              title: "Playground live event",
+              description: "Created in the YouTube playground",
+              scheduledStartTime: "2027-01-01T12:00:00.000Z",
+            },
+            status: { privacyStatus: "unlisted", selfDeclaredMadeForKids: false },
+            contentDetails: {
+              enableAutoStart: true,
+              enableAutoStop: true,
+              monitorStream: { enableMonitorStream: false },
+            },
+          }),
+          captures: { broadcast_id: "id" },
+        },
+        {
+          label: "Create live stream",
+          description: "Creates an active reusable RTMP stream and captures its stream id.",
+          method: "POST",
+          path: "/youtube/v3/liveStreams?part=snippet,cdn,status,contentDetails",
+          headers: JSON_AUTH,
+          body: JSON.stringify({
+            snippet: { title: "Playground live event" },
+            cdn: { ingestionType: "rtmp", resolution: "variable", frameRate: "variable" },
+            contentDetails: { isReusable: false },
+          }),
+          captures: { stream_id: "id" },
+        },
+        {
+          label: "Bind broadcast to stream",
+          description: "Binds the captured stream. With auto-start enabled, the broadcast becomes live.",
+          method: "POST",
+          path: "/youtube/v3/liveBroadcasts/bind?id={{broadcast_id}}&streamId={{stream_id}}&part=id,contentDetails,status",
+          headers: BEARER,
+        },
+        {
+          label: "Read live broadcast",
+          description: "Reads broadcast lifecycle, privacy, binding, and scheduling state.",
+          method: "GET",
+          path: "/youtube/v3/liveBroadcasts?part=snippet,status,contentDetails&id={{broadcast_id}}",
+          headers: BEARER,
+        },
+        {
+          label: "Read ingest credentials",
+          description: "Reads the stream's RTMPS ingestion address and stream key.",
+          method: "GET",
+          path: "/youtube/v3/liveStreams?part=cdn,status&id={{stream_id}}",
+          headers: BEARER,
+        },
+        {
+          label: "Complete live broadcast",
+          description: "Transitions a live broadcast to complete and sets its end time.",
+          method: "POST",
+          path: "/youtube/v3/liveBroadcasts/transition?broadcastStatus=complete&id={{broadcast_id}}&part=id,status",
+          headers: BEARER,
+        },
+        {
+          label: "Delete live broadcast",
+          description: "Deletes the captured broadcast and its backing video resource.",
+          method: "DELETE",
+          path: "/youtube/v3/liveBroadcasts?id={{broadcast_id}}",
+          headers: BEARER,
         },
       ],
     },
@@ -351,6 +427,26 @@ export const youtube: ConsoleService = {
           path: "/youtube/v3/thumbnails/set?videoId={{video_id}}",
           headers: { ...BEARER, "Content-Type": "image/jpeg" },
           body: "local-thumbnail-bytes",
+        },
+      ],
+    },
+    {
+      title: "Analytics",
+      presets: [
+        {
+          label: "Video analytics report",
+          description:
+            "Reads lifetime views, likes, comments, and shares for the captured video through YouTube Analytics.",
+          method: "GET",
+          path: "/v2/reports?ids=channel=={{channel_id}}&startDate=2005-02-14&endDate=2026-01-02&metrics=views,likes,comments,shares&filters=video=={{video_id}}",
+          headers: BEARER,
+        },
+        {
+          label: "Channel analytics report",
+          description: "Reads aggregate authenticated-channel video metrics with optional video rows.",
+          method: "GET",
+          path: "/v2/reports?ids=channel==mine&startDate=2005-02-14&endDate=2026-01-02&metrics=views,likes,comments,shares&dimensions=video",
+          headers: BEARER,
         },
       ],
     },

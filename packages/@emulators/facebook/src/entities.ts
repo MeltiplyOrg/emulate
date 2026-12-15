@@ -124,6 +124,8 @@ export interface FacebookPost extends Entity {
   impressions: number;
   clicks: number;
   reactions_total: number;
+  attached_media_ids: string[];
+  child_attachments: unknown[];
   deleted: boolean;
 }
 
@@ -162,9 +164,46 @@ export interface FacebookVideo extends Entity {
   picture: string | null;
   embed_html: string;
   length: number | null;
+  video_kind: "video" | "reel" | "story" | "live";
+  status: {
+    video_status: string;
+    uploading_phase: { status: string };
+    processing_phase: { status: string };
+    publishing_phase: { status: string };
+  };
+  live_status: string | null;
+  secure_stream_url: string | null;
+  view_count: number;
+  share_count: number;
   created_time: string;
   updated_time: string;
   deleted: boolean;
+}
+
+export interface FacebookStory extends Entity {
+  story_id: string;
+  page_id: string;
+  media_id: string;
+  media_type: "photo" | "video";
+  post_id: string;
+  status: "PUBLISHED" | "ARCHIVED" | "EXPIRED";
+  url: string;
+  created_time: string;
+}
+
+export interface FacebookAbTest extends Entity {
+  ab_test_id: string;
+  page_id: string;
+  name: string;
+  description: string | null;
+  control_video_id: string;
+  experiment_video_ids: string[];
+  optimization_goal: string | null;
+  duration: number | null;
+  publish_status: "CREATED" | "IN_PROGRESS" | "COMPLETED";
+  scheduled_experiment_timestamp: number | null;
+  created_time: string;
+  updated_time: string;
 }
 
 export interface FacebookAlbum extends Entity {
@@ -347,6 +386,9 @@ export interface FacebookSeedVideo {
   source?: string;
   picture?: string;
   length?: number;
+  video_kind?: FacebookVideo["video_kind"];
+  view_count?: number;
+  share_count?: number;
   created_time?: string;
 }
 

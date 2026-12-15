@@ -54,10 +54,67 @@ export interface YouTubeVideo extends Entity {
   view_count: number;
   like_count: number;
   comment_count: number;
+  share_count: number;
   thumbnail_default: string;
   thumbnail_medium: string;
   thumbnail_high: string;
   source_url: string | null;
+  deleted: boolean;
+}
+
+export type YouTubeLiveBroadcastLifecycle =
+  | "complete"
+  | "created"
+  | "live"
+  | "liveStarting"
+  | "ready"
+  | "revoked"
+  | "testStarting"
+  | "testing";
+
+export interface YouTubeLiveBroadcast extends Entity {
+  broadcast_id: string;
+  channel_id: string;
+  title: string;
+  description: string;
+  category_id: string;
+  published_at: string;
+  scheduled_start_time: string | null;
+  scheduled_end_time: string | null;
+  actual_start_time: string | null;
+  actual_end_time: string | null;
+  is_default_broadcast: boolean;
+  live_chat_id: string | null;
+  life_cycle_status: YouTubeLiveBroadcastLifecycle;
+  privacy_status: string;
+  self_declared_made_for_kids: boolean;
+  embeddable: boolean;
+  public_stats_viewable: boolean;
+  bound_stream_id: string | null;
+  enable_auto_start: boolean;
+  enable_auto_stop: boolean;
+  enable_closed_captions: boolean;
+  enable_dvr: boolean;
+  enable_embed: boolean;
+  record_from_start: boolean;
+  monitor_stream_enabled: boolean;
+  concurrent_viewers: number;
+  deleted: boolean;
+}
+
+export interface YouTubeLiveStream extends Entity {
+  stream_id: string;
+  channel_id: string;
+  title: string;
+  description: string;
+  published_at: string;
+  is_default_stream: boolean;
+  ingestion_type: string;
+  resolution: string;
+  frame_rate: string;
+  stream_name: string;
+  stream_status: string;
+  is_reusable: boolean;
   deleted: boolean;
 }
 
@@ -235,6 +292,7 @@ export interface YouTubeSeedConfig {
     view_count?: number;
     like_count?: number;
     comment_count?: number;
+    share_count?: number;
   }>;
   playlists?: Array<{
     id?: string;

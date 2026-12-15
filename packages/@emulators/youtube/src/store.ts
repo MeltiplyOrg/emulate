@@ -7,6 +7,8 @@ import type {
   YouTubeChannel,
   YouTubeChannelSection,
   YouTubeComment,
+  YouTubeLiveBroadcast,
+  YouTubeLiveStream,
   YouTubeOAuthClient,
   YouTubePendingCode,
   YouTubePlaylist,
@@ -28,6 +30,12 @@ export function getYouTubeStore(store: Store) {
       "custom_url",
     ]),
     videos: store.collection<YouTubeVideo>("youtube.videos", ["video_id", "channel_id"]),
+    liveBroadcasts: store.collection<YouTubeLiveBroadcast>("youtube.liveBroadcasts", [
+      "broadcast_id",
+      "channel_id",
+      "bound_stream_id",
+    ]),
+    liveStreams: store.collection<YouTubeLiveStream>("youtube.liveStreams", ["stream_id", "channel_id"]),
     playlists: store.collection<YouTubePlaylist>("youtube.playlists", ["playlist_id", "channel_id"]),
     playlistItems: store.collection<YouTubePlaylistItem>("youtube.playlistItems", [
       "playlist_item_id",
@@ -91,7 +99,13 @@ export function randomYouTubeId(length = 11): string {
 function existingValues(store: Store, kind: string): Set<string> {
   const ys = getYouTubeStore(store);
   if (kind === "channel") return new Set(ys.channels.all().map((item) => item.channel_id));
-  if (kind === "video") return new Set(ys.videos.all().map((item) => item.video_id));
+  if (kind === "video")
+    return new Set([
+      ...ys.videos.all().map((item) => item.video_id),
+      ...ys.liveBroadcasts.all().map((item) => item.broadcast_id),
+    ]);
+  if (kind === "liveBroadcast") return new Set(ys.liveBroadcasts.all().map((item) => item.broadcast_id));
+  if (kind === "liveStream") return new Set(ys.liveStreams.all().map((item) => item.stream_id));
   if (kind === "playlist") return new Set(ys.playlists.all().map((item) => item.playlist_id));
   if (kind === "playlistItem") return new Set(ys.playlistItems.all().map((item) => item.playlist_item_id));
   if (kind === "comment") return new Set(ys.comments.all().map((item) => item.comment_id));
@@ -106,6 +120,8 @@ export function nextYouTubeId(
   kind:
     | "channel"
     | "video"
+    | "liveBroadcast"
+    | "liveStream"
     | "playlist"
     | "playlistItem"
     | "comment"

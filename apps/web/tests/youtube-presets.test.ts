@@ -31,7 +31,7 @@ test("every YouTube console preset succeeds against the playground seed", async 
   youtubeEmulator.seedFromConfig(app.store, app.baseUrl, seeds.youtube);
 
   const presets = youtube.groups.flatMap((group) => group.presets);
-  assert.equal(presets.length, 40, "the console catalog should keep every preset covered");
+  assert.equal(presets.length, 49, "the console catalog should keep every preset covered");
 
   const variables = new Map<string, string>([["token", "playground-token"]]);
   for (const preset of presets) {
@@ -92,6 +92,8 @@ test("every YouTube console preset succeeds against the playground seed", async 
     "new_playlist_id",
     "new_item_id",
     "upload_url",
+    "broadcast_id",
+    "stream_id",
     "thread_id",
     "comment_id",
     "subscription_id",

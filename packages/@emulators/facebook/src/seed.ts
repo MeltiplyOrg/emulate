@@ -16,7 +16,7 @@ import type {
   FacebookVideo,
 } from "./entities.js";
 import { buildDefaultFacebookConfig } from "./defaults.js";
-import { ALL_PAGE_TASKS } from "./helpers.js";
+import { ALL_PAGE_TASKS, readyFacebookVideoStatus } from "./helpers.js";
 import { facebookUserKey, pageSlug, seedTimestamp } from "./seed-utils.js";
 import { getFacebookStore, nextFacebookId } from "./store.js";
 
@@ -219,6 +219,8 @@ function insertPost(store: Store, input: FacebookSeedPost): FacebookPost | undef
     impressions: input.impressions ?? 0,
     clicks: input.clicks ?? 0,
     reactions_total: input.reactions_total ?? 0,
+    attached_media_ids: [],
+    child_attachments: [],
     deleted: false,
   });
 }
@@ -347,6 +349,12 @@ function insertVideo(store: Store, input: FacebookSeedVideo): FacebookVideo | un
     picture: input.picture ?? null,
     embed_html: `<iframe src="https://www.facebook.com/plugins/video.php?href=${encodeURIComponent(source)}" width="1280" height="720"></iframe>`,
     length: input.length ?? null,
+    video_kind: input.video_kind ?? "video",
+    status: readyFacebookVideoStatus(),
+    live_status: null,
+    secure_stream_url: null,
+    view_count: input.view_count ?? 0,
+    share_count: input.share_count ?? 0,
     created_time: created,
     updated_time: created,
     deleted: false,
@@ -433,6 +441,8 @@ export function applyFacebookConfig(store: Store, config: FacebookSeedConfig): v
     fs.photos,
     fs.videos,
     fs.albums,
+    fs.stories,
+    fs.abTests,
     fs.comments,
     fs.instagramContainers,
     fs.instagramMedia,

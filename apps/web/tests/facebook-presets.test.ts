@@ -31,7 +31,7 @@ test("every Facebook console preset succeeds against the playground seed", async
   facebookEmulator.seedFromConfig(app.store, app.baseUrl, seeds.facebook);
 
   const presets = facebook.groups.flatMap((group) => group.presets);
-  assert.equal(presets.length, 28, "the console catalog should keep every preset covered");
+  assert.equal(presets.length, 38, "the console catalog should keep every preset covered");
 
   const variables = new Map<string, string>([["token", "playground-token"]]);
   for (const preset of presets) {

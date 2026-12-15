@@ -6,6 +6,8 @@ import type {
   YouTubeChannel,
   YouTubeChannelSection,
   YouTubeComment,
+  YouTubeLiveBroadcast,
+  YouTubeLiveStream,
   YouTubePlaylist,
   YouTubePlaylistItem,
   YouTubeSubscription,
@@ -231,6 +233,95 @@ export function serializeVideo(video: YouTubeVideo, channelTitle: string): Recor
       viewCount: String(video.view_count),
       likeCount: String(video.like_count),
       commentCount: String(video.comment_count),
+    },
+  };
+}
+
+export function serializeLiveBroadcast(broadcast: YouTubeLiveBroadcast): Record<string, unknown> {
+  const thumbnail = (name: string) => `https://i.ytimg.com/vi/${broadcast.broadcast_id}/${name}.jpg`;
+  return {
+    kind: "youtube#liveBroadcast",
+    etag: etagFor("liveBroadcast", broadcast.broadcast_id),
+    id: broadcast.broadcast_id,
+    snippet: {
+      publishedAt: broadcast.published_at,
+      channelId: broadcast.channel_id,
+      title: broadcast.title,
+      description: broadcast.description,
+      categoryId: broadcast.category_id,
+      thumbnails: thumbs(thumbnail("default"), thumbnail("mqdefault"), thumbnail("hqdefault")),
+      scheduledStartTime: broadcast.scheduled_start_time,
+      scheduledEndTime: broadcast.scheduled_end_time,
+      actualStartTime: broadcast.actual_start_time,
+      actualEndTime: broadcast.actual_end_time,
+      isDefaultBroadcast: broadcast.is_default_broadcast,
+      liveChatId: broadcast.live_chat_id,
+    },
+    status: {
+      lifeCycleStatus: broadcast.life_cycle_status,
+      privacyStatus: broadcast.privacy_status,
+      selfDeclaredMadeForKids: broadcast.self_declared_made_for_kids,
+      embeddable: broadcast.embeddable,
+      publicStatsViewable: broadcast.public_stats_viewable,
+    },
+    contentDetails: {
+      boundStreamId: broadcast.bound_stream_id,
+      monitorStream: {
+        enableMonitorStream: broadcast.monitor_stream_enabled,
+        broadcastStreamDelayMs: 0,
+        embedHtml: `<iframe src="https://www.youtube.com/embed/${broadcast.broadcast_id}?controls=0" width="640" height="360"></iframe>`,
+      },
+      enableAutoStart: broadcast.enable_auto_start,
+      enableAutoStop: broadcast.enable_auto_stop,
+      enableClosedCaptions: broadcast.enable_closed_captions,
+      enableDvr: broadcast.enable_dvr,
+      enableEmbed: broadcast.enable_embed,
+      recordFromStart: broadcast.record_from_start,
+      startWithSlate: false,
+      closedCaptionsType: "closedCaptionsEmbedded",
+      projection: "rectangular",
+      enableLowLatency: false,
+      latencyPreference: "normal",
+    },
+    statistics: {
+      concurrentViewers: String(broadcast.concurrent_viewers),
+    },
+  };
+}
+
+export function serializeLiveStream(stream: YouTubeLiveStream): Record<string, unknown> {
+  return {
+    kind: "youtube#liveStream",
+    etag: etagFor("liveStream", stream.stream_id),
+    id: stream.stream_id,
+    snippet: {
+      publishedAt: stream.published_at,
+      channelId: stream.channel_id,
+      title: stream.title,
+      description: stream.description,
+      isDefaultStream: stream.is_default_stream,
+    },
+    cdn: {
+      ingestionType: stream.ingestion_type,
+      resolution: stream.resolution,
+      frameRate: stream.frame_rate,
+      ingestionInfo: {
+        streamName: stream.stream_name,
+        ingestionAddress: "rtmp://a.rtmp.youtube.com/live2",
+        backupIngestionAddress: "rtmp://b.rtmp.youtube.com/live2?backup=1",
+        rtmpsIngestionAddress: "rtmps://a.rtmps.youtube.com:443/live2",
+        rtmpsBackupIngestionAddress: "rtmps://b.rtmps.youtube.com:443/live2?backup=1",
+      },
+    },
+    status: {
+      streamStatus: stream.stream_status,
+      healthStatus: {
+        status: stream.stream_status === "active" ? "ok" : "noData",
+        configurationIssues: [],
+      },
+    },
+    contentDetails: {
+      isReusable: stream.is_reusable,
     },
   };
 }

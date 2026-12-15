@@ -296,24 +296,36 @@ export function serializeFacebookPage(page: FacebookPage, fields?: string[]): Re
 
 export function serializeFacebookPost(store: Store, post: FacebookPost, fields?: string[]): Record<string, unknown> {
   const fs = getFacebookStore(store);
+  const likeCount = Math.max(
+    post.reactions_total,
+    fs.likes.findBy("object_id", post.post_id).filter((like) => like.object_type === "post").length,
+  );
+  const commentCount = fs.comments
+    .findBy("object_id", post.post_id)
+    .filter((comment) => comment.object_type === "post" && !comment.deleted).length;
   const object =
     post.object_type === "photo"
       ? fs.photos.findOneBy("photo_id", post.object_id ?? "")
       : post.object_type === "video"
         ? fs.videos.findOneBy("video_id", post.object_id ?? "")
         : undefined;
-  const attachment =
-    post.link || object
-      ? {
-          data: [
-            {
-              ...(post.link ? { type: "link", url: post.link } : { type: post.object_type }),
-              ...(object ? { target: { id: post.object_id } } : {}),
-              ...(post.full_picture ? { media: { image: { src: post.full_picture } } } : {}),
-            },
-          ],
-        }
-      : undefined;
+  const attachmentItems = [
+    ...(post.link ? [{ type: "link", url: post.link }] : []),
+    ...(object
+      ? [
+          {
+            type: post.object_type,
+            target: { id: post.object_id },
+            ...(post.full_picture ? { media: { image: { src: post.full_picture } } } : {}),
+          },
+        ]
+      : []),
+    ...post.attached_media_ids.filter((id) => id !== post.object_id).map((id) => ({ type: "photo", target: { id } })),
+    ...post.child_attachments.map((item) =>
+      item && typeof item === "object" && !Array.isArray(item) ? item : { type: "link", url: String(item) },
+    ),
+  ];
+  const attachment = attachmentItems.length ? { data: attachmentItems } : undefined;
   return selectedFields(
     {
       id: post.post_id,
@@ -333,6 +345,8 @@ export function serializeFacebookPost(store: Store, post: FacebookPost, fields?:
       is_hidden: post.is_hidden,
       is_published: post.is_published,
       link: post.link,
+      likes: { data: [], summary: { total_count: likeCount } },
+      comments: { data: [], summary: { total_count: commentCount } },
       message: post.message,
       object_id: post.object_id,
       parent_id: post.parent_id,
@@ -374,7 +388,20 @@ export function serializeFacebookPhoto(photo: FacebookPhoto, fields?: string[]):
   );
 }
 
-export function serializeFacebookVideo(video: FacebookVideo, fields?: string[]): Record<string, unknown> {
+export function serializeFacebookVideo(
+  video: FacebookVideo,
+  fields?: string[],
+  store?: Store,
+): Record<string, unknown> {
+  const fs = store ? getFacebookStore(store) : undefined;
+  const likeCount = fs
+    ? fs.likes.findBy("object_id", video.video_id).filter((like) => like.object_type === "video").length
+    : 0;
+  const commentCount = fs
+    ? fs.comments
+        .findBy("object_id", video.video_id)
+        .filter((comment) => comment.object_type === "video" && !comment.deleted).length
+    : 0;
   return selectedFields(
     {
       id: video.video_id,
@@ -393,9 +420,18 @@ export function serializeFacebookVideo(video: FacebookVideo, fields?: string[]):
       ],
       from: { id: video.author_id, name: video.author_name },
       length: video.length,
+      likes: { data: [], summary: { total_count: likeCount } },
+      comments: { data: [], summary: { total_count: commentCount } },
       name: video.name,
       picture: video.picture,
+      secure_stream_url: video.secure_stream_url,
+      stream_url: video.secure_stream_url?.replace(/^rtmps:/, "rtmp:") ?? null,
+      stream_secondary_urls: video.secure_stream_url ? [] : undefined,
+      secure_stream_secondary_urls: video.secure_stream_url ? [] : undefined,
+      dash_ingest_url: video.secure_stream_url ? null : undefined,
+      dash_ingest_secondary_urls: video.secure_stream_url ? [] : undefined,
       source: video.source,
+      status: video.video_kind === "live" ? video.live_status : video.status,
     },
     fields,
     ["id", "created_time", "description"],
@@ -565,6 +601,33 @@ export function requireKnownFields(
     return invalidParameterError(c, `The ${invalid} field is not supported or requires additional permissions.`);
   }
   return null;
+}
+
+export function readyFacebookVideoStatus(): FacebookVideo["status"] {
+  return {
+    video_status: "ready",
+    uploading_phase: { status: "complete" },
+    processing_phase: { status: "complete" },
+    publishing_phase: { status: "complete" },
+  };
+}
+
+export function initialFacebookVideoStatus(): FacebookVideo["status"] {
+  return {
+    video_status: "processing",
+    uploading_phase: { status: "not_started" },
+    processing_phase: { status: "not_started" },
+    publishing_phase: { status: "not_started" },
+  };
+}
+
+export function uploadedFacebookVideoStatus(): FacebookVideo["status"] {
+  return {
+    video_status: "processing",
+    uploading_phase: { status: "complete" },
+    processing_phase: { status: "in_progress" },
+    publishing_phase: { status: "not_started" },
+  };
 }
 
 export const DEFAULT_FACEBOOK_SCOPES = [

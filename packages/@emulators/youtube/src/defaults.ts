@@ -56,6 +56,7 @@ export function buildDefaultYouTubeConfig(): YouTubeSeedConfig {
         view_count: 120,
         like_count: 12,
         comment_count: 1,
+        share_count: 3,
       },
       {
         id: "seedvideo02",
@@ -68,6 +69,7 @@ export function buildDefaultYouTubeConfig(): YouTubeSeedConfig {
         view_count: 2400,
         like_count: 120,
         comment_count: 0,
+        share_count: 40,
       },
     ],
     playlists: [

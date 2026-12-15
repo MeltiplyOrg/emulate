@@ -24,6 +24,8 @@ function facebookState(store: Store) {
     posts: fs.posts.all(),
     photos: fs.photos.all(),
     videos: fs.videos.all(),
+    stories: fs.stories.all(),
+    ab_tests: fs.abTests.all(),
     albums: fs.albums.all(),
     comments: fs.comments.all(),
     likes: fs.likes.all(),
@@ -73,13 +75,29 @@ function inspectorBody(store: Store, webhooks: WebhookDispatcher, tab: string): 
         })),
         ...fs.videos.all().map((item) => ({
           id: item.video_id,
-          kind: "video",
+          kind: item.video_kind,
           owner: item.owner_id,
           post_id: item.post_id,
           caption: item.description,
         })),
       ],
       ["id", "kind", "owner", "post_id", "caption"],
+    )}<h2>Stories</h2>${table(
+      fs.stories.all().map((item) => ({
+        media_id: item.media_id,
+        media_type: item.media_type,
+        post_id: item.post_id,
+        status: item.status,
+      })),
+      ["media_id", "media_type", "post_id", "status"],
+    )}<h2>Video A/B tests</h2>${table(
+      fs.abTests.all().map((item) => ({
+        ab_test_id: item.ab_test_id,
+        page_id: item.page_id,
+        name: item.name,
+        control_video_id: item.control_video_id,
+      })),
+      ["ab_test_id", "page_id", "name", "control_video_id"],
     )}<h2>Comments</h2>${table(
       fs.comments.all().map((item) => ({
         comment_id: item.comment_id,
