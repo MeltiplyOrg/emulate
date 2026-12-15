@@ -41,6 +41,92 @@ describe("Facebook permission boundaries", () => {
     expect((await ownAccounts.json()).data[0].access_token).toEqual(expect.any(String));
   });
 
+  it("rejects crossposts of unpublished videos owned by another Page", async () => {
+    const server = setup();
+    const fs = getFacebookStore(server.store);
+    const now = "2026-01-01T00:00:00+0000";
+    fs.posts.insert({
+      post_id: "1755847768034402_hidden-source",
+      owner_type: "page",
+      owner_id: "1755847768034402",
+      author_type: "page",
+      author_id: "1755847768034402",
+      author_name: "Meta",
+      message: "Hidden source",
+      story: null,
+      link: null,
+      created_time: now,
+      updated_time: now,
+      permalink_url: "https://www.facebook.com/1755847768034402/posts/hidden-source",
+      privacy: { value: "SELF", description: "Only admins" },
+      is_published: false,
+      scheduled_publish_time: null,
+      targeting: null,
+      feed_targeting: null,
+      shares_count: 0,
+      full_picture: null,
+      object_id: "hidden-source-video",
+      object_type: "video",
+      status_type: "added_video",
+      application: null,
+      created_by_client_id: null,
+      is_hidden: false,
+      parent_id: null,
+      tagged_page_ids: [],
+      backdated_time: null,
+      impressions: 0,
+      clicks: 0,
+      reactions_total: 0,
+      attached_media_ids: [],
+      child_attachments: [],
+      deleted: false,
+    });
+    fs.videos.insert({
+      video_id: "hidden-source-video",
+      owner_type: "page",
+      owner_id: "1755847768034402",
+      author_type: "page",
+      author_id: "1755847768034402",
+      author_name: "Meta",
+      post_id: "1755847768034402_hidden-source",
+      name: "Hidden source",
+      description: null,
+      source: "https://example.com/hidden.mp4",
+      picture: null,
+      embed_html: "",
+      length: 10,
+      video_kind: "video",
+      status: {
+        video_status: "ready",
+        uploading_phase: { status: "complete" },
+        processing_phase: { status: "complete" },
+        publishing_phase: { status: "complete" },
+      },
+      live_status: null,
+      secure_stream_url: null,
+      view_count: 0,
+      share_count: 0,
+      created_time: now,
+      updated_time: now,
+      deleted: false,
+    });
+    const ownerToken = userToken(server, "102245991210130", [
+      "public_profile",
+      "pages_show_list",
+      "pages_read_engagement",
+      "pages_manage_posts",
+      "publish_video",
+    ]);
+
+    const response = await api(server, "/v25.0/1353269864728879/videos", ownerToken, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ crossposted_video_id: "hidden-source-video" }),
+    });
+    expect(response.status).toBe(403);
+    expect(fs.videos.all().filter((video) => video.source === "https://example.com/hidden.mp4")).toHaveLength(1);
+  });
+
   it("rejects photo uploads into albums owned by another Page", async () => {
     const server = setup();
     const fs = getFacebookStore(server.store);
