@@ -414,6 +414,62 @@ describe("TikTok content posting lifecycle", () => {
     expect((await json(videos)).data.videos.map((video: any) => video.title)).toContain("Chunked upload");
   });
 
+  it("cancels in-progress publish tasks and rejects cancelling completed or foreign tasks", async () => {
+    const server = setup({ publish_processing_ms: 60_000 });
+    const init = await api(
+      server,
+      `/v2/post/publish/inbox/video/init/`,
+      jsonBody({ source_info: { source: "PULL_FROM_URL", video_url: "https://media.example.test/m/clip.mp4" } }),
+    );
+    expect(init.status).toBe(200);
+    const publishId = (await json(init)).data.publish_id as string;
+
+    const otherUser = getTikTokStore(server.store)
+      .users.all()
+      .find((user) => user.open_id !== userOpenId)!;
+    const foreignToken = issueUserToken(server.store, server.tokenMap, otherUser, clientKey, [
+      "video.upload",
+    ]).accessToken;
+    const foreignCancel = await api(
+      server,
+      `/v2/post/publish/cancel/`,
+      jsonBody({ publish_id: publishId }),
+      foreignToken,
+    );
+    expect(foreignCancel.status).toBe(403);
+    expect((await json(foreignCancel)).error.code).toBe("token_not_authorized_for_specified_publish_id");
+
+    const cancelled = await api(server, `/v2/post/publish/cancel/`, jsonBody({ publish_id: publishId }));
+    expect(cancelled.status).toBe(200);
+    expect((await json(cancelled)).error.code).toBe("ok");
+
+    const status = await api(server, `/v2/post/publish/status/fetch/`, jsonBody({ publish_id: publishId }));
+    expect(status.status).toBe(200);
+    expect((await json(status)).data).toMatchObject({
+      status: "FAILED",
+      fail_reason: "publish_cancelled",
+    });
+
+    const repeat = await api(server, `/v2/post/publish/cancel/`, jsonBody({ publish_id: publishId }));
+    expect(repeat.status).toBe(403);
+    expect((await json(repeat)).error.code).toBe("publish_not_cancellable");
+
+    const missing = await api(server, `/v2/post/publish/cancel/`, jsonBody({ publish_id: "missing-id" }));
+    expect(missing.status).toBe(400);
+    expect((await json(missing)).error.code).toBe("invalid_publish_id");
+
+    const fastServer = setup({ publish_processing_ms: 0 });
+    const fastInit = await api(
+      fastServer,
+      `/v2/post/publish/inbox/video/init/`,
+      jsonBody({ source_info: { source: "PULL_FROM_URL", video_url: "https://media.example.test/m/fast.mp4" } }),
+    );
+    const fastId = (await json(fastInit)).data.publish_id as string;
+    const tooLate = await api(fastServer, `/v2/post/publish/cancel/`, jsonBody({ publish_id: fastId }));
+    expect(tooLate.status).toBe(403);
+    expect((await json(tooLate)).error.code).toBe("publish_not_cancellable");
+  });
+
   it("validates photo posts and rejects unaudited clients for public posts", async () => {
     const server = setup();
     const badCover = await api(

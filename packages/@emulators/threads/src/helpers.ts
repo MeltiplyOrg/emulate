@@ -387,6 +387,8 @@ export const DEFAULT_THREADS_SCOPES = [
   "threads_keyword_search",
   "threads_manage_mentions",
   "threads_profile_discovery",
+  "threads_location_tagging",
+  "threads_share_to_instagram",
 ];
 
 export const THREADS_DOC_EPOCH = META_EPOCH;

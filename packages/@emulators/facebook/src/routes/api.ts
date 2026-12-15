@@ -1228,7 +1228,6 @@ function createVideo(
   if (isPage) {
     const taskError = requirePageTask(c, owner.page, auth.user, ["CREATE_CONTENT", "MANAGE"]);
     if (taskError) return taskError;
-    if (!auth.scopes.includes("publish_video")) return permissionError(c, "publish_video");
   } else if (!auth.user || auth.user.facebook_id !== owner.user.facebook_id) {
     return permissionError(c, "user_videos");
   }
@@ -1942,6 +1941,7 @@ function serializeAccounts(
         category_list: page.category_list,
         name: page.name,
         username: page.username,
+        link: page.link,
         picture: { data: { height: 50, is_silhouette: false, url: page.picture_url, width: 50 } },
         fan_count: page.fan_count,
         followers_count: page.followers_count,
@@ -1961,6 +1961,7 @@ function serializeAccounts(
     "category_list",
     "name",
     "username",
+    "link",
     "picture",
     "instagram_business_account",
     "tasks",
@@ -2391,6 +2392,14 @@ async function edgeGet(c: Context<AppEnv>, ctx: FacebookApiContext): Promise<Res
     if (edge === "businesses") {
       const scoped = authenticate(c, ctx, "business_management");
       if (scoped instanceof Response) return scoped;
+      return c.json({ data: [] });
+    }
+    if (edge === "business_users") {
+      const scoped = authenticate(c, ctx, "business_management");
+      if (scoped instanceof Response) return scoped;
+      if (!scoped.user || scoped.user.facebook_id !== user.facebook_id) {
+        return permissionError(c, "the Business Users of the authenticated user");
+      }
       return c.json({ data: [] });
     }
     if (edge === "accounts") {

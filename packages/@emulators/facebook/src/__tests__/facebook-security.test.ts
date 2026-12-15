@@ -216,4 +216,49 @@ describe("Facebook permission boundaries", () => {
     expect(narrowPageToken).not.toBe(broadPageToken);
     expect(getAccessTokens(server.store).get(narrowPageToken)?.scopes).toEqual(["public_profile", "pages_show_list"]);
   });
+
+  it("returns Page link on /me/accounts and scopes /business_users to the authenticated user", async () => {
+    const server = setup();
+    const owner = userToken(server, "102245991210130", ["pages_show_list", "business_management"]);
+    const outsider = userToken(server, "102245000000001", ["business_management"]);
+
+    const accounts = await api(server, "/v25.0/me/accounts?fields=id,name,access_token,tasks,picture,link", owner);
+    expect(accounts.status).toBe(200);
+    expect((await json(accounts)).data[0]).toMatchObject({
+      id: "1353269864728879",
+      link: expect.stringMatching(/^https:\/\/www\.facebook\.com\//),
+    });
+
+    const ownBusinessUsers = await api(server, "/v25.0/me/business_users?fields=id", owner);
+    expect(ownBusinessUsers.status).toBe(200);
+    expect(await json(ownBusinessUsers)).toEqual({ data: [] });
+
+    const otherBusinessUsers = await api(server, "/v25.0/102245991210130/business_users?fields=id", outsider);
+    expect(otherBusinessUsers.status).toBe(403);
+  });
+
+  it("allows Page video uploads with pages_manage_posts while keeping publish_video on live_videos", async () => {
+    const server = setup();
+    const pagePostingToken = userToken(server, "102245991210130", [
+      "pages_show_list",
+      "pages_read_engagement",
+      "pages_manage_posts",
+    ]);
+
+    const video = await api(server, "/v25.0/1353269864728879/videos", pagePostingToken, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ file_url: "https://example.com/clip.mp4", description: "Page video" }),
+    });
+    expect(video.status).toBe(200);
+    expect((await json(video)).id).toEqual(expect.any(String));
+
+    const live = await api(server, "/v25.0/1353269864728879/live_videos", pagePostingToken, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status: "LIVE_NOW", title: "Page live" }),
+    });
+    expect(live.status).toBe(403);
+    expect((await json(live)).error.message).toContain("publish_video");
+  });
 });

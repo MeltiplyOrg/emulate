@@ -267,6 +267,35 @@ describe("Threads OAuth", () => {
       token_type: "bearer",
     });
   });
+
+  it("accepts documented location tagging and Instagram cross-share scopes during OAuth", async () => {
+    const server = setup();
+    const scope = "threads_basic,threads_content_publish,threads_location_tagging,threads_share_to_instagram";
+    const code = await completeAuthorize(server, scope);
+    const exchange = await server.app.request(`${base}/oauth/access_token`, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        client_id: clientId,
+        client_secret: clientSecret,
+        redirect_uri: redirectUri,
+        grant_type: "authorization_code",
+        code,
+      }).toString(),
+    });
+    expect(exchange.status).toBe(200);
+    const shortToken = (await json(exchange)).access_token as string;
+    const debug = await server.app.request(
+      `${base}/v1.0/debug_token?access_token=${encodeURIComponent(`TH|${clientId}|${clientSecret}`)}&input_token=${encodeURIComponent(shortToken)}`,
+    );
+    expect(debug.status).toBe(200);
+    expect((await json(debug)).data.scopes).toEqual([
+      "threads_basic",
+      "threads_content_publish",
+      "threads_location_tagging",
+      "threads_share_to_instagram",
+    ]);
+  });
 });
 
 describe("Threads publishing", () => {

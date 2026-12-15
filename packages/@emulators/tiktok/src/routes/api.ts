@@ -509,6 +509,33 @@ async function publishStatus(c: Context, ctx: TikTokRouteContext): Promise<Respo
   return tiktokOk(c, publishStatusData(refreshed));
 }
 
+async function cancelPublish(c: Context, ctx: TikTokRouteContext): Promise<Response> {
+  const auth = authenticate(c, ctx);
+  if (auth instanceof Response) return auth;
+  if (!hasTikTokScope(auth, "video.publish") && !hasTikTokScope(auth, "video.upload")) {
+    return tiktokError(c, 403, "scope_not_authorized", "Missing required scope video.publish or video.upload");
+  }
+  const params = await readParams(c);
+  const publishId = typeof params.publish_id === "string" ? params.publish_id : "";
+  const fs = getTikTokStore(ctx.store);
+  const publish = fs.publishes.findOneBy("publish_id", publishId);
+  if (!publish) return tiktokError(c, 400, "invalid_publish_id", "Invalid publish_id");
+  if (publish.user_open_id !== auth.user!.open_id)
+    return tiktokError(
+      c,
+      403,
+      "token_not_authorized_for_specified_publish_id",
+      "Access token is not authorized for this publish_id",
+    );
+  const refreshed = refreshPublishState(ctx, publish);
+  if (refreshed.status !== "PROCESSING_DOWNLOAD" && refreshed.status !== "PROCESSING_UPLOAD") {
+    return tiktokError(c, 403, "publish_not_cancellable", "This publish task can no longer be cancelled");
+  }
+  const cancelled = fs.publishes.update(refreshed.id, { status: "FAILED", fail_reason: "publish_cancelled" });
+  if (cancelled) dispatchPublishEvent(ctx, cancelled);
+  return tiktokOk(c, {});
+}
+
 async function publishComment(c: Context, ctx: TikTokRouteContext): Promise<Response> {
   const auth = authenticate(c, ctx);
   if (auth instanceof Response) return auth;
@@ -693,6 +720,7 @@ export function apiRoutes(ctx: TikTokRouteContext): void {
   app.post("/v2/post/publish/inbox/video/init/", (c) => initializePublish(c, ctx, "VIDEO", true));
   app.put("/v2/upload/publish/:publish_id/", (c) => uploadChunk(c, ctx));
   app.post("/v2/post/publish/status/fetch/", (c) => publishStatus(c, ctx));
+  app.post("/v2/post/publish/cancel/", (c) => cancelPublish(c, ctx));
   app.post("/v2/comment/publish/", (c) => publishComment(c, ctx));
   app.post("/v2/comment/delete/", (c) => deleteComment(c, ctx));
   app.post("/v2/research/video/comment/list/", (c) => researchCommentList(c, ctx));
