@@ -423,7 +423,9 @@ function pageTokenFor(
   );
   if (existing) {
     const [token, record] = existing;
-    if (auth.scopes.every((scope) => record.scopes.includes(scope))) return token;
+    const sameScopes =
+      record.scopes.length === auth.scopes.length && auth.scopes.every((scope) => record.scopes.includes(scope));
+    if (sameScopes) return token;
   }
   const longLived = auth.record?.long_lived === true;
   return issuePageToken(ctx.store, ctx.tokenMap, user, page, auth.clientId, auth.scopes, { longLived });

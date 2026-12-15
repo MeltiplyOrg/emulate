@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createServer } from "@emulators/core";
 import facebookPlugin, { issueUserToken } from "../index.js";
-import { getFacebookStore } from "../store.js";
+import { getAccessTokens, getFacebookStore } from "../store.js";
 
 const base = "http://localhost:4020";
 
@@ -39,5 +39,24 @@ describe("Facebook permission boundaries", () => {
     );
     expect(ownAccounts.status).toBe(200);
     expect((await ownAccounts.json()).data[0].access_token).toEqual(expect.any(String));
+  });
+
+  it("does not reuse a broader cached Page token for a narrower authorization", async () => {
+    const server = setup();
+    const broadUserToken = userToken(server, "102245991210130", [
+      "public_profile",
+      "pages_show_list",
+      "pages_manage_posts",
+    ]);
+    const narrowUserToken = userToken(server, "102245991210130", ["public_profile", "pages_show_list"]);
+
+    const broadAccounts = await api(server, "/v25.0/me/accounts", broadUserToken);
+    const narrowAccounts = await api(server, "/v25.0/me/accounts", narrowUserToken);
+    expect(broadAccounts.status).toBe(200);
+    expect(narrowAccounts.status).toBe(200);
+    const broadPageToken = (await broadAccounts.json()).data[0].access_token;
+    const narrowPageToken = (await narrowAccounts.json()).data[0].access_token;
+    expect(narrowPageToken).not.toBe(broadPageToken);
+    expect(getAccessTokens(server.store).get(narrowPageToken)?.scopes).toEqual(["public_profile", "pages_show_list"]);
   });
 });
