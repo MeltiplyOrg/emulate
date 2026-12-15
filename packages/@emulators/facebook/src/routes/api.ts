@@ -2366,6 +2366,9 @@ async function edgeGet(c: Context<AppEnv>, ctx: FacebookApiContext): Promise<Res
     if (edge === "accounts") {
       const scoped = authenticate(c, ctx, "pages_show_list");
       if (scoped instanceof Response) return scoped;
+      if (!scoped.user || scoped.user.facebook_id !== user.facebook_id) {
+        return permissionError(c, "the Page accounts of the authenticated user");
+      }
       return serializeAccounts(c, ctx, user, scoped);
     }
     if (edge === "permissions") {
