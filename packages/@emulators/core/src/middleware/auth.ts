@@ -113,7 +113,7 @@ export function authMiddleware(
   return async (c: Context, next: Next) => {
     const authHeader = c.req.header("Authorization");
     const token = authHeader
-      ? authHeader.replace(/^(Bearer|token)\s+/i, "").trim()
+      ? authHeader.replace(/^(Bearer|OAuth|token)\s+/i, "").trim()
       : ((await readRequestToken?.(c))?.trim() ?? "");
     if (token) {
       if (token.startsWith("eyJ") && appKeyResolver) {
