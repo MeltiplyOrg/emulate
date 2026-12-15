@@ -583,6 +583,11 @@ function createPostRecord(
   return post;
 }
 
+function invalidPublishPostFields(c: Context<AppEnv>): Response | null {
+  const fields = fieldList(c);
+  return fields ? requireKnownFields(c, fields, POST_FIELDS) : null;
+}
+
 function publishPostResponse(c: Context<AppEnv>, ctx: FacebookApiContext, post: FacebookPost): Response {
   const fields = fieldList(c);
   if (fields) {
@@ -609,6 +614,8 @@ function createPagePost(
   const auth = authResult.auth;
   const taskError = requirePageTask(c, page, auth.user, ["CREATE_CONTENT", "MANAGE"]);
   if (taskError) return taskError;
+  const invalidResponseFields = invalidPublishPostFields(c);
+  if (invalidResponseFields) return invalidResponseFields;
 
   const fs = getFacebookStore(ctx.store);
   const message = typeof params.message === "string" ? params.message : undefined;
@@ -721,6 +728,8 @@ function createUserPost(
   if (authResult instanceof Response) return authResult;
   const auth = authResult.auth;
   if (!auth.user || auth.user.facebook_id !== user.facebook_id) return permissionError(c, "user_posts");
+  const invalidResponseFields = invalidPublishPostFields(c);
+  if (invalidResponseFields) return invalidResponseFields;
   const message = typeof params.message === "string" ? params.message : undefined;
   const link = typeof params.link === "string" ? params.link : undefined;
   if (!message && !link) return invalidParameterError(c, "Either message or link is required.");
