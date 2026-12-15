@@ -41,6 +41,40 @@ describe("Facebook permission boundaries", () => {
     expect((await ownAccounts.json()).data[0].access_token).toEqual(expect.any(String));
   });
 
+  it("rejects photo uploads into albums owned by another Page", async () => {
+    const server = setup();
+    const fs = getFacebookStore(server.store);
+    fs.albums.insert({
+      album_id: "other-page-album",
+      owner_type: "page",
+      owner_id: "1755847768034402",
+      name: "Other Page album",
+      description: null,
+      count: 0,
+      cover_photo: null,
+      link: "https://www.facebook.com/album/other-page-album",
+      location: null,
+      privacy: "EVERYONE",
+      type: "normal",
+      created_time: "2026-01-01T00:00:00+0000",
+      updated_time: "2026-01-01T00:00:00+0000",
+    });
+    const ownerToken = userToken(server, "102245991210130", [
+      "public_profile",
+      "pages_show_list",
+      "pages_read_engagement",
+      "pages_manage_posts",
+    ]);
+
+    const response = await api(server, "/v25.0/1353269864728879/photos", ownerToken, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url: "https://example.com/photo.jpg", album_id: "other-page-album", published: false }),
+    });
+    expect(response.status).toBe(400);
+    expect(fs.albums.findOneBy("album_id", "other-page-album")?.count).toBe(0);
+  });
+
   it("hides unpublished Page drafts from users without content tasks", async () => {
     const server = setup();
     const ownerToken = userToken(server, "102245991210130", [
