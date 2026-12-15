@@ -655,18 +655,19 @@ async function uploadSessionPut(c: Context, ctx: YouTubeRouteContext): Promise<R
         domain: "youtube.video",
       });
   }
-  const range = c.req.header("Content-Range") ?? "";
-  const totalMatch = /^bytes \*\/(\d+)$/.exec(range);
-  if (totalMatch) {
-    if (!session.completed)
-      return new Response(null, {
-        status: 308,
-        headers: session.upload_bytes ? { Range: `bytes=0-${session.upload_bytes - 1}` } : {},
-      });
+  if (session.completed) {
     const video = ys.videos.findOneBy("video_id", session.video_id ?? "");
     return video
       ? c.json(selectResource(serializeVideo(video, channelTitle(ctx, video.channel_id)), session.parts), 201)
       : c.body(null, 404);
+  }
+  const range = c.req.header("Content-Range") ?? "";
+  const totalMatch = /^bytes \*\/(\d+)$/.exec(range);
+  if (totalMatch) {
+    return new Response(null, {
+      status: 308,
+      headers: session.upload_bytes ? { Range: `bytes=0-${session.upload_bytes - 1}` } : {},
+    });
   }
   const match = /^bytes (\d+)-(\d+)\/(\d+)$/.exec(range);
   const body = Buffer.from(await c.req.arrayBuffer());
