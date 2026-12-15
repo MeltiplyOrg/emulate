@@ -1996,6 +1996,13 @@ async function objectGet(c: Context<AppEnv>, ctx: FacebookApiContext): Promise<R
   if (resolved.kind === "post") {
     const invalid = requireKnownFields(c, fields, POST_FIELDS);
     if (invalid) return invalid;
+    if (!resolved.post.is_published && resolved.post.owner_type === "page") {
+      const page = getFacebookStore(ctx.store).pages.findOneBy("page_id", resolved.post.owner_id);
+      if (page) {
+        const taskError = requirePageTask(c, page, auth.user, ["CREATE_CONTENT", "MANAGE"]);
+        if (taskError) return taskError;
+      }
+    }
     return c.json(serializeFacebookPost(ctx.store, resolved.post, fields));
   }
   if (resolved.kind === "photo") {
@@ -2442,6 +2449,9 @@ async function edgeGet(c: Context<AppEnv>, ctx: FacebookApiContext): Promise<Res
         );
       if (edge === "visitor_posts")
         posts = posts.filter((post) => post.author_type !== "page" || post.author_id !== pageObject.page_id);
+      if (!canPerformTask(pageObject, scoped.user, ["CREATE_CONTENT", "MANAGE"])) {
+        posts = posts.filter((post) => post.is_published);
+      }
       return serializePosts(ctx, posts, c);
     }
     if (edge === "photos") {
