@@ -1239,6 +1239,14 @@ function createVideo(
     if (!sourceVideo || sourceVideo.deleted) {
       return invalidParameterError(c, "crossposted_video_id does not reference an existing video.");
     }
+    const sourcePost = sourceVideo.post_id ? fs.posts.findOneBy("post_id", sourceVideo.post_id) : undefined;
+    if (sourceVideo.owner_type === "page" && sourcePost && !sourcePost.is_published) {
+      const sourcePage = fs.pages.findOneBy("page_id", sourceVideo.owner_id);
+      if (sourcePage) {
+        const taskError = requirePageTask(c, sourcePage, auth.user, ["CREATE_CONTENT", "MANAGE"]);
+        if (taskError) return taskError;
+      }
+    }
     source = sourceVideo.source;
     inheritedPicture = sourceVideo.picture;
     inheritedLength = sourceVideo.length;
