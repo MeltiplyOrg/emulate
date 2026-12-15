@@ -1057,8 +1057,12 @@ function createPhoto(
   const noStory = parseBoolean(params.no_story, false) || !published;
   const albumId = typeof params.album_id === "string" ? params.album_id : undefined;
   const fs = getFacebookStore(ctx.store);
-  if (albumId && !fs.albums.findOneBy("album_id", albumId))
-    return invalidParameterError(c, "album_id does not reference an existing album.");
+  const targetOwnerType = isPage ? "page" : "user";
+  const targetOwnerId = isPage ? owner.page.page_id : owner.user.facebook_id;
+  const album = albumId ? fs.albums.findOneBy("album_id", albumId) : undefined;
+  if (albumId && (!album || album.owner_type !== targetOwnerType || album.owner_id !== targetOwnerId)) {
+    return invalidParameterError(c, "album_id does not reference an existing album owned by the target.");
+  }
   const actor = isPage
     ? { type: "page" as const, id: owner.page.page_id, name: owner.page.name }
     : { type: "user" as const, id: owner.user.facebook_id, name: owner.user.name };
