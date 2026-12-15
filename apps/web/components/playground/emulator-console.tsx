@@ -144,6 +144,10 @@ export function EmulatorConsole({
   const result = useRef<HTMLElement>(null);
 
   useEffect(() => {
+    void getEmulator(name).catch(() => undefined);
+  }, [name]);
+
+  useEffect(() => {
     if (outcome) result.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
     if (outcome?.kind !== "response" || outcome.body.kind !== "media") return;
     const { url } = outcome.body;
