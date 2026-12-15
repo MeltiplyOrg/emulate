@@ -52,6 +52,14 @@ const START_TIMEOUT_MS = 15000;
 const WORKER_KEEPALIVE_INTERVAL_MS = 10000;
 const BUILD = process.env.NEXT_PUBLIC_PLAYGROUND_BUILD ?? "";
 
+function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promise<T> {
+  let timeout: number | undefined;
+  const expired = new Promise<never>((_resolve, reject) => {
+    timeout = window.setTimeout(() => reject(new Error(message)), ms);
+  });
+  return Promise.race([promise, expired]).finally(() => window.clearTimeout(timeout));
+}
+
 /** True when the worker that answers emulator URLs for this page was built with it. False while no worker, or an older one, answers. */
 async function workerAnswers(): Promise<boolean> {
   try {
@@ -82,10 +90,14 @@ function workerControlsPage(): Promise<void> {
     if (!("serviceWorker" in navigator)) {
       throw new Error("The playground needs service workers, and this browser has them turned off.");
     }
-    const registration = await navigator.serviceWorker.register(new URL("./sw/worker.ts", import.meta.url), {
-      scope: "/",
-      updateViaCache: "none",
-    });
+    const registration = await withTimeout(
+      navigator.serviceWorker.register(new URL("./sw/worker.ts", import.meta.url), {
+        scope: "/",
+        updateViaCache: "none",
+      }),
+      START_TIMEOUT_MS,
+      START_FAILED,
+    );
     const deadline = Date.now() + START_TIMEOUT_MS;
     const reloadKey = `emulate-playground-worker-reload:${BUILD}`;
     let askedForUpdate = false;
