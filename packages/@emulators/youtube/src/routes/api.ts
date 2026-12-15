@@ -1,6 +1,6 @@
 import { forwardedRequestOrigin, type Context } from "@emulators/core";
 import { hasYouTubeScope, resolveYouTubeAuth, validApiKey, YOUTUBE_SCOPES, type YouTubeAuthContext } from "../auth.js";
-import type { YouTubeComment, YouTubeVideo } from "../entities.js";
+import type { YouTubeComment, YouTubeLiveBroadcast, YouTubeLiveStream, YouTubeVideo } from "../entities.js";
 import {
   googleError,
   integerParam,
@@ -15,6 +15,8 @@ import {
   serializeChannelSection,
   serializeComment,
   serializeCommentThread,
+  serializeLiveBroadcast,
+  serializeLiveStream,
   serializePlaylist,
   serializePlaylistItem,
   serializeSubscription,
@@ -138,6 +140,8 @@ function checkWriteParts(c: Context, body: Record<string, unknown>): Response | 
       "statistics",
       "brandingSettings",
       "contentOwnerDetails",
+      "cdn",
+      "monetizationDetails",
       "localizations",
       "recordingDetails",
       "paidProductPlacementDetails",
@@ -444,7 +448,12 @@ async function videosReportAbuse(c: Context, ctx: YouTubeRouteContext): Promise<
   return c.body(null, 204);
 }
 
-function createVideo(ctx: YouTubeRouteContext, channelId: string, metadata: Record<string, unknown>): YouTubeVideo {
+function createVideo(
+  ctx: YouTubeRouteContext,
+  channelId: string,
+  metadata: Record<string, unknown>,
+  forcedVideoId?: string,
+): YouTubeVideo {
   const ys = getYouTubeStore(ctx.store);
   const snippet =
     typeof metadata.snippet === "object" && metadata.snippet && !Array.isArray(metadata.snippet)
@@ -460,7 +469,7 @@ function createVideo(ctx: YouTubeRouteContext, channelId: string, metadata: Reco
     !Array.isArray(metadata.paidProductPlacementDetails)
       ? (metadata.paidProductPlacementDetails as Record<string, unknown>)
       : {};
-  const videoId = nextYouTubeId(ctx.store, "video");
+  const videoId = forcedVideoId ?? nextYouTubeId(ctx.store, "video");
   const video = ys.videos.insert({
     video_id: videoId,
     channel_id: channelId,
@@ -495,6 +504,7 @@ function createVideo(ctx: YouTubeRouteContext, channelId: string, metadata: Reco
     view_count: 0,
     like_count: 0,
     comment_count: 0,
+    share_count: 0,
     thumbnail_default: `https://i.ytimg.com/vi/${videoId}/default.jpg`,
     thumbnail_medium: `https://i.ytimg.com/vi/${videoId}/mqdefault.jpg`,
     thumbnail_high: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
@@ -563,6 +573,19 @@ async function readMultipartUpload(
   return { metadata, mediaBytes };
 }
 
+function uploadSessionLocation(c: Context, ctx: YouTubeRouteContext, sessionId: string): string {
+  const origin = forwardedRequestOrigin(c, ctx.baseUrl);
+  const url = new URL(origin);
+  const hostname = url.hostname.replace(/^\[|\]$/g, "");
+  const localBase = ["localhost", "127.0.0.1", "::1", "0.0.0.0"].includes(hostname) || hostname.endsWith(".localhost");
+  const forwarded = c.req.header("X-Forwarded-Host") !== undefined;
+  const canonicalOrigin = localBase && !forwarded && url.pathname === "/" ? "https://www.googleapis.com" : origin;
+  const location = new URL(`${canonicalOrigin}/upload/youtube/v3/videos`);
+  location.searchParams.set("uploadType", "resumable");
+  location.searchParams.set("upload_id", sessionId);
+  return location.toString();
+}
+
 async function videosInsert(c: Context, ctx: YouTubeRouteContext): Promise<Response> {
   const auth = writeAccessAny(c, ctx, [YOUTUBE_SCOPES.youtube, YOUTUBE_SCOPES.upload, YOUTUBE_SCOPES.forceSsl]);
   if (auth instanceof Response) return auth;
@@ -596,7 +619,7 @@ async function videosInsert(c: Context, ctx: YouTubeRouteContext): Promise<Respo
     return new Response(null, {
       status: 200,
       headers: {
-        Location: `${forwardedRequestOrigin(c, ctx.baseUrl)}/upload/youtube/v3/videos/${session.session_id}`,
+        Location: uploadSessionLocation(c, ctx, session.session_id),
         "X-Upload-Upload-Type": "resumable",
       },
     });
@@ -618,7 +641,10 @@ async function videosInsert(c: Context, ctx: YouTubeRouteContext): Promise<Respo
 
 async function uploadSessionPut(c: Context, ctx: YouTubeRouteContext): Promise<Response> {
   const ys = getYouTubeStore(ctx.store);
-  const session = ys.uploadSessions.findOneBy("session_id", c.req.param("session_id") ?? "");
+  const session = ys.uploadSessions.findOneBy(
+    "session_id",
+    c.req.param("session_id") || c.req.query("upload_id") || "",
+  );
   if (!session || session.expires_at < Date.now())
     return googleError(c, 404, "The upload session cannot be found.", "uploadNotFound", { domain: "youtube.video" });
   if (c.req.header("Authorization")) {
@@ -1843,10 +1869,826 @@ async function channelSectionsDelete(c: Context, ctx: YouTubeRouteContext): Prom
   return c.body(null, 204);
 }
 
+const LIVE_BROADCAST_PARTS = ["id", "snippet", "contentDetails", "status", "statistics", "monetizationDetails"];
+const LIVE_STREAM_PARTS = ["id", "snippet", "cdn", "status", "contentDetails"];
+const LIVE_WRITE_SCOPES = [YOUTUBE_SCOPES.youtube, YOUTUBE_SCOPES.forceSsl];
+
+function liveObject(value: unknown): Record<string, unknown> {
+  return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+}
+
+function liveBoolean(value: unknown, fallback: boolean): boolean | undefined {
+  if (value === undefined) return fallback;
+  return typeof value === "boolean" ? value : undefined;
+}
+
+function liveIsoDate(value: unknown): string | null | undefined {
+  if (value === undefined) return undefined;
+  if (value === null) return null;
+  if (typeof value !== "string") return undefined;
+  const time = Date.parse(value);
+  return Number.isNaN(time) ? undefined : new Date(time).toISOString();
+}
+
+function liveBroadcastError(c: Context, status: number, message: string, reason: string): Response {
+  return googleError(c, status, message, reason, { domain: "youtube.liveBroadcast" });
+}
+
+function liveStreamError(c: Context, status: number, message: string, reason: string): Response {
+  return googleError(c, status, message, reason, { domain: "youtube.liveStream" });
+}
+
+function liveBroadcastById(ctx: YouTubeRouteContext, id: string): YouTubeLiveBroadcast | undefined {
+  return getYouTubeStore(ctx.store).liveBroadcasts.findOneBy("broadcast_id", id);
+}
+
+function liveStreamById(ctx: YouTubeRouteContext, id: string): YouTubeLiveStream | undefined {
+  return getYouTubeStore(ctx.store).liveStreams.findOneBy("stream_id", id);
+}
+
+function liveBroadcastAccess(c: Context, ctx: YouTubeRouteContext): YouTubeAuthContext | Response {
+  return writeAccessAny(c, ctx, LIVE_WRITE_SCOPES);
+}
+
+function ownedLiveBroadcast(
+  c: Context,
+  ctx: YouTubeRouteContext,
+  auth: YouTubeAuthContext,
+  id: string | undefined,
+): YouTubeLiveBroadcast | Response {
+  if (!id) return liveBroadcastError(c, 400, "The required id parameter is missing.", "idRequired");
+  const broadcast = liveBroadcastById(ctx, id);
+  if (!broadcast || broadcast.deleted) {
+    return liveBroadcastError(
+      c,
+      404,
+      "The live broadcast specified by the request cannot be found.",
+      "liveBroadcastNotFound",
+    );
+  }
+  if (broadcast.channel_id !== auth.channelId) {
+    return liveBroadcastError(c, 403, "The request does not have permission for this live broadcast.", "forbidden");
+  }
+  return broadcast;
+}
+
+function ownedLiveStream(
+  c: Context,
+  ctx: YouTubeRouteContext,
+  auth: YouTubeAuthContext,
+  id: string | undefined,
+): YouTubeLiveStream | Response {
+  if (!id) return liveStreamError(c, 400, "The required id parameter is missing.", "idRequired");
+  const stream = liveStreamById(ctx, id);
+  if (!stream || stream.deleted) {
+    return liveStreamError(c, 404, "The live stream specified by the request cannot be found.", "liveStreamNotFound");
+  }
+  if (stream.channel_id !== auth.channelId) {
+    return liveStreamError(c, 403, "The request does not have permission for this live stream.", "forbidden");
+  }
+  return stream;
+}
+
+function syncLiveBroadcastVideo(ctx: YouTubeRouteContext, broadcast: YouTubeLiveBroadcast): void {
+  const ys = getYouTubeStore(ctx.store);
+  const video = ys.videos.findOneBy("video_id", broadcast.broadcast_id);
+  if (!video) return;
+  ys.videos.update(video.id, {
+    title: broadcast.title,
+    description: broadcast.description,
+    privacy_status: broadcast.privacy_status,
+    made_for_kids: broadcast.self_declared_made_for_kids,
+    published_at: broadcast.actual_start_time ?? video.published_at,
+    deleted: broadcast.deleted,
+  });
+}
+
+async function liveBroadcastsInsert(c: Context, ctx: YouTubeRouteContext): Promise<Response> {
+  const auth = liveBroadcastAccess(c, ctx);
+  if (auth instanceof Response) return auth;
+  const badPart = invalidPart(c, "liveBroadcasts", LIVE_BROADCAST_PARTS);
+  if (badPart) return badPart;
+  const body = await readJson(c);
+  const mismatch = checkWriteParts(c, body);
+  if (mismatch) return mismatch;
+  const snippet = liveObject(body.snippet);
+  const status = liveObject(body.status);
+  const contentDetails = liveObject(body.contentDetails);
+  const monitorStream = liveObject(contentDetails.monitorStream);
+  const title = typeof snippet.title === "string" ? snippet.title.trim() : "";
+  if (!title || title.length > 100) {
+    return liveBroadcastError(
+      c,
+      400,
+      "A live broadcast title between 1 and 100 characters is required.",
+      "titleRequired",
+    );
+  }
+  const description = typeof snippet.description === "string" ? snippet.description : "";
+  if (description.length > 5000) {
+    return liveBroadcastError(
+      c,
+      400,
+      "The live broadcast description cannot exceed 5000 characters.",
+      "invalidDescription",
+    );
+  }
+  const privacyStatus = typeof status.privacyStatus === "string" ? status.privacyStatus : "private";
+  if (!["private", "public", "unlisted"].includes(privacyStatus)) {
+    return liveBroadcastError(
+      c,
+      400,
+      "status.privacyStatus must be private, public, or unlisted.",
+      "invalidPrivacyStatus",
+    );
+  }
+  const scheduledStart = liveIsoDate(snippet.scheduledStartTime);
+  const scheduledEnd = liveIsoDate(snippet.scheduledEndTime);
+  if (snippet.scheduledStartTime !== undefined && scheduledStart === undefined) {
+    return liveBroadcastError(
+      c,
+      400,
+      "snippet.scheduledStartTime must be a valid ISO 8601 timestamp.",
+      "invalidStartTime",
+    );
+  }
+  if (snippet.scheduledEndTime !== undefined && scheduledEnd === undefined) {
+    return liveBroadcastError(c, 400, "snippet.scheduledEndTime must be a valid ISO 8601 timestamp.", "invalidEndTime");
+  }
+  if (scheduledStart && scheduledEnd && scheduledEnd <= scheduledStart) {
+    return liveBroadcastError(
+      c,
+      400,
+      "snippet.scheduledEndTime must be after snippet.scheduledStartTime.",
+      "invalidEndTime",
+    );
+  }
+  const booleans = {
+    embeddable: liveBoolean(status.embeddable, true),
+    publicStatsViewable: liveBoolean(status.publicStatsViewable, true),
+    selfDeclaredMadeForKids: liveBoolean(status.selfDeclaredMadeForKids, false),
+    enableAutoStart: liveBoolean(contentDetails.enableAutoStart, false),
+    enableAutoStop: liveBoolean(contentDetails.enableAutoStop, false),
+    enableClosedCaptions: liveBoolean(contentDetails.enableClosedCaptions, true),
+    enableDvr: liveBoolean(contentDetails.enableDvr, true),
+    enableEmbed: liveBoolean(contentDetails.enableEmbed, true),
+    recordFromStart: liveBoolean(contentDetails.recordFromStart, true),
+    monitorStreamEnabled: liveBoolean(monitorStream.enableMonitorStream, true),
+  };
+  if (Object.values(booleans).some((value) => value === undefined)) {
+    return liveBroadcastError(
+      c,
+      400,
+      "Live broadcast boolean settings must use boolean values.",
+      "invalidBooleanValue",
+    );
+  }
+  const ys = getYouTubeStore(ctx.store);
+  const broadcastId = nextYouTubeId(ctx.store, "video");
+  createVideo(
+    ctx,
+    auth.channelId!,
+    {
+      snippet: {
+        title,
+        description,
+        categoryId: typeof snippet.categoryId === "string" ? snippet.categoryId : "20",
+      },
+      status: {
+        privacyStatus,
+        selfDeclaredMadeForKids: booleans.selfDeclaredMadeForKids,
+        embeddable: booleans.embeddable,
+        publicStatsViewable: booleans.publicStatsViewable,
+      },
+    },
+    broadcastId,
+  );
+  const created = now();
+  const broadcast = ys.liveBroadcasts.insert({
+    broadcast_id: broadcastId,
+    channel_id: auth.channelId!,
+    title,
+    description,
+    category_id: typeof snippet.categoryId === "string" ? snippet.categoryId : "20",
+    published_at: created,
+    scheduled_start_time: scheduledStart ?? null,
+    scheduled_end_time: scheduledEnd ?? null,
+    actual_start_time: null,
+    actual_end_time: null,
+    is_default_broadcast: false,
+    live_chat_id: randomYouTubeId(11),
+    life_cycle_status: "created",
+    privacy_status: privacyStatus,
+    self_declared_made_for_kids: booleans.selfDeclaredMadeForKids!,
+    embeddable: booleans.embeddable!,
+    public_stats_viewable: booleans.publicStatsViewable!,
+    bound_stream_id: null,
+    enable_auto_start: booleans.enableAutoStart!,
+    enable_auto_stop: booleans.enableAutoStop!,
+    enable_closed_captions: booleans.enableClosedCaptions!,
+    enable_dvr: booleans.enableDvr!,
+    enable_embed: booleans.enableEmbed!,
+    record_from_start: booleans.recordFromStart!,
+    monitor_stream_enabled: booleans.monitorStreamEnabled!,
+    concurrent_viewers: 0,
+    deleted: false,
+  });
+  return c.json(selectResource(serializeLiveBroadcast(broadcast), parts(c)));
+}
+
+async function liveBroadcastsList(c: Context, ctx: YouTubeRouteContext): Promise<Response> {
+  const auth = oauth(c, ctx, YOUTUBE_SCOPES.readonly);
+  if (auth instanceof Response) return auth;
+  const badPart = invalidPart(c, "liveBroadcasts", LIVE_BROADCAST_PARTS);
+  if (badPart) return badPart;
+  const badSelector = invalidSelector(c, ["broadcastStatus", "id", "mine"]);
+  if (badSelector) return badSelector;
+  const ys = getYouTubeStore(ctx.store);
+  let items = ys.liveBroadcasts
+    .all()
+    .filter((broadcast) => !broadcast.deleted && broadcast.channel_id === auth.channelId);
+  if (c.req.query("id") !== undefined) {
+    const ids = idList(c);
+    items = items.filter((broadcast) => ids.includes(broadcast.broadcast_id));
+  } else if (c.req.query("mine") !== undefined) {
+    if (c.req.query("mine") !== "true")
+      return liveBroadcastError(c, 400, "The mine parameter must be true.", "invalidBooleanValue");
+  } else {
+    const status = c.req.query("broadcastStatus") ?? "all";
+    if (!["active", "all", "completed", "upcoming"].includes(status)) {
+      return liveBroadcastError(
+        c,
+        400,
+        "broadcastStatus must be active, all, completed, or upcoming.",
+        "invalidBroadcastStatus",
+      );
+    }
+    if (status === "active")
+      items = items.filter((broadcast) => ["live", "testing"].includes(broadcast.life_cycle_status));
+    if (status === "completed") items = items.filter((broadcast) => broadcast.life_cycle_status === "complete");
+    if (status === "upcoming")
+      items = items.filter((broadcast) => ["created", "ready"].includes(broadcast.life_cycle_status));
+  }
+  const selected = selectList(items, c);
+  const resources = selected.page.map((broadcast) => selectResource(serializeLiveBroadcast(broadcast), parts(c)));
+  return c.json(listResponse("liveBroadcast", resources, items.length, selected.next, selected.prev));
+}
+
+async function liveBroadcastsUpdate(c: Context, ctx: YouTubeRouteContext): Promise<Response> {
+  const auth = liveBroadcastAccess(c, ctx);
+  if (auth instanceof Response) return auth;
+  const badPart = invalidPart(c, "liveBroadcasts", LIVE_BROADCAST_PARTS);
+  if (badPart) return badPart;
+  const body = await readJson(c);
+  const mismatch = checkWriteParts(c, body);
+  if (mismatch) return mismatch;
+  const existing = ownedLiveBroadcast(c, ctx, auth, typeof body.id === "string" ? body.id : undefined);
+  if (existing instanceof Response) return existing;
+  const snippet = liveObject(body.snippet);
+  const status = liveObject(body.status);
+  const contentDetails = liveObject(body.contentDetails);
+  const monitorStream = liveObject(contentDetails.monitorStream);
+  const title = typeof snippet.title === "string" ? snippet.title.trim() : existing.title;
+  if (!title || title.length > 100)
+    return liveBroadcastError(c, 400, "The live broadcast title is invalid.", "invalidTitle");
+  const description = typeof snippet.description === "string" ? snippet.description : existing.description;
+  if (description.length > 5000)
+    return liveBroadcastError(
+      c,
+      400,
+      "The live broadcast description cannot exceed 5000 characters.",
+      "invalidDescription",
+    );
+  const privacyStatus = typeof status.privacyStatus === "string" ? status.privacyStatus : existing.privacy_status;
+  if (!["private", "public", "unlisted"].includes(privacyStatus)) {
+    return liveBroadcastError(
+      c,
+      400,
+      "status.privacyStatus must be private, public, or unlisted.",
+      "invalidPrivacyStatus",
+    );
+  }
+  const scheduledStart =
+    snippet.scheduledStartTime === undefined ? existing.scheduled_start_time : liveIsoDate(snippet.scheduledStartTime);
+  const scheduledEnd =
+    snippet.scheduledEndTime === undefined ? existing.scheduled_end_time : liveIsoDate(snippet.scheduledEndTime);
+  if (scheduledStart === undefined || scheduledEnd === undefined) {
+    return liveBroadcastError(
+      c,
+      400,
+      "Scheduled broadcast times must be valid ISO 8601 timestamps.",
+      "invalidScheduledTime",
+    );
+  }
+  if (scheduledStart && scheduledEnd && scheduledEnd <= scheduledStart) {
+    return liveBroadcastError(
+      c,
+      400,
+      "snippet.scheduledEndTime must be after snippet.scheduledStartTime.",
+      "invalidEndTime",
+    );
+  }
+  const booleans = {
+    selfDeclaredMadeForKids: liveBoolean(status.selfDeclaredMadeForKids, existing.self_declared_made_for_kids),
+    embeddable: liveBoolean(status.embeddable, existing.embeddable),
+    publicStatsViewable: liveBoolean(status.publicStatsViewable, existing.public_stats_viewable),
+    enableAutoStart: liveBoolean(contentDetails.enableAutoStart, existing.enable_auto_start),
+    enableAutoStop: liveBoolean(contentDetails.enableAutoStop, existing.enable_auto_stop),
+    enableClosedCaptions: liveBoolean(contentDetails.enableClosedCaptions, existing.enable_closed_captions),
+    enableDvr: liveBoolean(contentDetails.enableDvr, existing.enable_dvr),
+    enableEmbed: liveBoolean(contentDetails.enableEmbed, existing.enable_embed),
+    recordFromStart: liveBoolean(contentDetails.recordFromStart, existing.record_from_start),
+    monitorStreamEnabled: liveBoolean(monitorStream.enableMonitorStream, existing.monitor_stream_enabled),
+  };
+  if (Object.values(booleans).some((value) => value === undefined)) {
+    return liveBroadcastError(
+      c,
+      400,
+      "Live broadcast boolean settings must use boolean values.",
+      "invalidBooleanValue",
+    );
+  }
+  const ys = getYouTubeStore(ctx.store);
+  const updated = ys.liveBroadcasts.update(existing.id, {
+    title,
+    description,
+    category_id: typeof snippet.categoryId === "string" ? snippet.categoryId : existing.category_id,
+    scheduled_start_time: scheduledStart,
+    scheduled_end_time: scheduledEnd,
+    privacy_status: privacyStatus,
+    self_declared_made_for_kids: booleans.selfDeclaredMadeForKids!,
+    embeddable: booleans.embeddable!,
+    public_stats_viewable: booleans.publicStatsViewable!,
+    enable_auto_start: booleans.enableAutoStart!,
+    enable_auto_stop: booleans.enableAutoStop!,
+    enable_closed_captions: booleans.enableClosedCaptions!,
+    enable_dvr: booleans.enableDvr!,
+    enable_embed: booleans.enableEmbed!,
+    record_from_start: booleans.recordFromStart!,
+    monitor_stream_enabled: booleans.monitorStreamEnabled!,
+  })!;
+  syncLiveBroadcastVideo(ctx, updated);
+  return c.json(selectResource(serializeLiveBroadcast(updated), parts(c)));
+}
+
+async function liveBroadcastsDelete(c: Context, ctx: YouTubeRouteContext): Promise<Response> {
+  const auth = liveBroadcastAccess(c, ctx);
+  if (auth instanceof Response) return auth;
+  const broadcast = ownedLiveBroadcast(c, ctx, auth, c.req.query("id"));
+  if (broadcast instanceof Response) return broadcast;
+  const ys = getYouTubeStore(ctx.store);
+  const updated = ys.liveBroadcasts.update(broadcast.id, { deleted: true })!;
+  syncLiveBroadcastVideo(ctx, updated);
+  return c.body(null, 204);
+}
+
+async function liveStreamsInsert(c: Context, ctx: YouTubeRouteContext): Promise<Response> {
+  const auth = liveBroadcastAccess(c, ctx);
+  if (auth instanceof Response) return auth;
+  const badPart = invalidPart(c, "liveStreams", LIVE_STREAM_PARTS);
+  if (badPart) return badPart;
+  const body = await readJson(c);
+  const mismatch = checkWriteParts(c, body);
+  if (mismatch) return mismatch;
+  const snippet = liveObject(body.snippet);
+  const cdn = liveObject(body.cdn);
+  const contentDetails = liveObject(body.contentDetails);
+  const title = typeof snippet.title === "string" ? snippet.title.trim() : "";
+  if (!title || title.length > 100) return liveStreamError(c, 400, "A live stream title is required.", "titleRequired");
+  const ingestionType = typeof cdn.ingestionType === "string" ? cdn.ingestionType : "rtmp";
+  const resolution = typeof cdn.resolution === "string" ? cdn.resolution : "variable";
+  const frameRate = typeof cdn.frameRate === "string" ? cdn.frameRate : "variable";
+  if (!["rtmp", "dash", "hls"].includes(ingestionType)) {
+    return liveStreamError(c, 400, "cdn.ingestionType must be rtmp, dash, or hls.", "invalidIngestionType");
+  }
+  if (!["240p", "360p", "480p", "720p", "1080p", "1440p", "2160p", "variable"].includes(resolution)) {
+    return liveStreamError(c, 400, "cdn.resolution is invalid.", "invalidResolution");
+  }
+  if (!["30fps", "60fps", "variable"].includes(frameRate)) {
+    return liveStreamError(c, 400, "cdn.frameRate is invalid.", "invalidFrameRate");
+  }
+  const isReusable = liveBoolean(contentDetails.isReusable, false);
+  if (isReusable === undefined) {
+    return liveStreamError(c, 400, "contentDetails.isReusable must be a boolean.", "invalidBooleanValue");
+  }
+  const ys = getYouTubeStore(ctx.store);
+  const stream = ys.liveStreams.insert({
+    stream_id: nextYouTubeId(ctx.store, "liveStream"),
+    channel_id: auth.channelId!,
+    title,
+    description: typeof snippet.description === "string" ? snippet.description : "",
+    published_at: now(),
+    is_default_stream: false,
+    ingestion_type: ingestionType,
+    resolution,
+    frame_rate: frameRate,
+    stream_name: `${randomYouTubeId(8)}-${randomYouTubeId(4)}-${randomYouTubeId(4)}`,
+    stream_status: "active",
+    is_reusable: isReusable,
+    deleted: false,
+  });
+  return c.json(selectResource(serializeLiveStream(stream), parts(c)));
+}
+
+async function liveStreamsList(c: Context, ctx: YouTubeRouteContext): Promise<Response> {
+  const auth = oauth(c, ctx, YOUTUBE_SCOPES.readonly);
+  if (auth instanceof Response) return auth;
+  const badPart = invalidPart(c, "liveStreams", LIVE_STREAM_PARTS);
+  if (badPart) return badPart;
+  const badSelector = invalidSelector(c, ["id", "mine", "streamStatus"]);
+  if (badSelector) return badSelector;
+  const ys = getYouTubeStore(ctx.store);
+  let items = ys.liveStreams.all().filter((stream) => !stream.deleted && stream.channel_id === auth.channelId);
+  if (c.req.query("id") !== undefined) {
+    const ids = idList(c);
+    items = items.filter((stream) => ids.includes(stream.stream_id));
+  } else if (c.req.query("mine") !== undefined) {
+    if (c.req.query("mine") !== "true")
+      return liveStreamError(c, 400, "The mine parameter must be true.", "invalidBooleanValue");
+  } else {
+    const status = c.req.query("streamStatus") ?? "active";
+    if (!["active", "inactive"].includes(status)) {
+      return liveStreamError(c, 400, "streamStatus must be active or inactive.", "invalidStreamStatus");
+    }
+    items = items.filter((stream) => stream.stream_status === status);
+  }
+  const selected = selectList(items, c);
+  const resources = selected.page.map((stream) => selectResource(serializeLiveStream(stream), parts(c)));
+  return c.json(listResponse("liveStream", resources, items.length, selected.next, selected.prev));
+}
+
+async function liveStreamsUpdate(c: Context, ctx: YouTubeRouteContext): Promise<Response> {
+  const auth = liveBroadcastAccess(c, ctx);
+  if (auth instanceof Response) return auth;
+  const badPart = invalidPart(c, "liveStreams", LIVE_STREAM_PARTS);
+  if (badPart) return badPart;
+  const body = await readJson(c);
+  const mismatch = checkWriteParts(c, body);
+  if (mismatch) return mismatch;
+  const existing = ownedLiveStream(c, ctx, auth, typeof body.id === "string" ? body.id : undefined);
+  if (existing instanceof Response) return existing;
+  const snippet = liveObject(body.snippet);
+  const cdn = liveObject(body.cdn);
+  const contentDetails = liveObject(body.contentDetails);
+  const title = typeof snippet.title === "string" ? snippet.title.trim() : existing.title;
+  if (!title || title.length > 100) return liveStreamError(c, 400, "The live stream title is invalid.", "invalidTitle");
+  const ingestionType = typeof cdn.ingestionType === "string" ? cdn.ingestionType : existing.ingestion_type;
+  const resolution = typeof cdn.resolution === "string" ? cdn.resolution : existing.resolution;
+  const frameRate = typeof cdn.frameRate === "string" ? cdn.frameRate : existing.frame_rate;
+  if (!["rtmp", "dash", "hls"].includes(ingestionType))
+    return liveStreamError(c, 400, "cdn.ingestionType must be rtmp, dash, or hls.", "invalidIngestionType");
+  if (!["240p", "360p", "480p", "720p", "1080p", "1440p", "2160p", "variable"].includes(resolution))
+    return liveStreamError(c, 400, "cdn.resolution is invalid.", "invalidResolution");
+  if (!["30fps", "60fps", "variable"].includes(frameRate))
+    return liveStreamError(c, 400, "cdn.frameRate is invalid.", "invalidFrameRate");
+  const isReusable = liveBoolean(contentDetails.isReusable, existing.is_reusable);
+  if (isReusable === undefined)
+    return liveStreamError(c, 400, "contentDetails.isReusable must be a boolean.", "invalidBooleanValue");
+  const updated = getYouTubeStore(ctx.store).liveStreams.update(existing.id, {
+    title,
+    description: typeof snippet.description === "string" ? snippet.description : existing.description,
+    ingestion_type: ingestionType,
+    resolution,
+    frame_rate: frameRate,
+    is_reusable: isReusable,
+  })!;
+  return c.json(selectResource(serializeLiveStream(updated), parts(c)));
+}
+
+async function liveStreamsDelete(c: Context, ctx: YouTubeRouteContext): Promise<Response> {
+  const auth = liveBroadcastAccess(c, ctx);
+  if (auth instanceof Response) return auth;
+  const stream = ownedLiveStream(c, ctx, auth, c.req.query("id"));
+  if (stream instanceof Response) return stream;
+  const ys = getYouTubeStore(ctx.store);
+  const activeBinding = ys.liveBroadcasts
+    .all()
+    .find(
+      (broadcast) =>
+        !broadcast.deleted &&
+        broadcast.bound_stream_id === stream.stream_id &&
+        !["complete", "revoked"].includes(broadcast.life_cycle_status),
+    );
+  if (activeBinding) {
+    return liveStreamError(
+      c,
+      400,
+      "A stream bound to an active broadcast cannot be deleted.",
+      "liveStreamBindingExists",
+    );
+  }
+  ys.liveStreams.update(stream.id, { deleted: true });
+  return c.body(null, 204);
+}
+
+async function liveBroadcastsBind(c: Context, ctx: YouTubeRouteContext): Promise<Response> {
+  const auth = liveBroadcastAccess(c, ctx);
+  if (auth instanceof Response) return auth;
+  const badPart = invalidPart(c, "liveBroadcasts", LIVE_BROADCAST_PARTS);
+  if (badPart) return badPart;
+  const broadcast = ownedLiveBroadcast(c, ctx, auth, c.req.query("id"));
+  if (broadcast instanceof Response) return broadcast;
+  const streamId = c.req.query("streamId");
+  if (!streamId) return liveBroadcastError(c, 400, "The required streamId parameter is missing.", "streamIdRequired");
+  const stream = ownedLiveStream(c, ctx, auth, streamId);
+  if (stream instanceof Response) return stream;
+  if (["complete", "revoked"].includes(broadcast.life_cycle_status)) {
+    return liveBroadcastError(
+      c,
+      400,
+      "A completed or revoked broadcast cannot be bound.",
+      "liveBroadcastBindingNotAllowed",
+    );
+  }
+  const ys = getYouTubeStore(ctx.store);
+  const conflicting = ys.liveBroadcasts
+    .all()
+    .find(
+      (candidate) =>
+        !candidate.deleted &&
+        candidate.broadcast_id !== broadcast.broadcast_id &&
+        candidate.bound_stream_id === stream.stream_id &&
+        !["complete", "revoked"].includes(candidate.life_cycle_status),
+    );
+  if (conflicting && !stream.is_reusable) {
+    return liveBroadcastError(
+      c,
+      400,
+      "The stream is already bound to another live broadcast.",
+      "liveBroadcastBindingNotAllowed",
+    );
+  }
+  const startsLive = broadcast.enable_auto_start && stream.stream_status === "active";
+  const startedAt = startsLive ? now() : null;
+  const updated = ys.liveBroadcasts.update(broadcast.id, {
+    bound_stream_id: stream.stream_id,
+    life_cycle_status: startsLive ? "live" : "ready",
+    actual_start_time: startsLive ? startedAt : broadcast.actual_start_time,
+  })!;
+  syncLiveBroadcastVideo(ctx, updated);
+  return c.json(selectResource(serializeLiveBroadcast(updated), parts(c)));
+}
+
+async function liveBroadcastsTransition(c: Context, ctx: YouTubeRouteContext): Promise<Response> {
+  const auth = liveBroadcastAccess(c, ctx);
+  if (auth instanceof Response) return auth;
+  const badPart = invalidPart(c, "liveBroadcasts", LIVE_BROADCAST_PARTS);
+  if (badPart) return badPart;
+  const broadcast = ownedLiveBroadcast(c, ctx, auth, c.req.query("id"));
+  if (broadcast instanceof Response) return broadcast;
+  const target = c.req.query("broadcastStatus");
+  if (!target || !["testing", "live", "complete"].includes(target)) {
+    return liveBroadcastError(c, 400, "broadcastStatus must be testing, live, or complete.", "invalidTransition");
+  }
+  if (!broadcast.bound_stream_id) {
+    return liveBroadcastError(
+      c,
+      400,
+      "The broadcast must be bound to a stream before transition.",
+      "invalidTransition",
+    );
+  }
+  const stream = liveStreamById(ctx, broadcast.bound_stream_id);
+  if (!stream || stream.deleted) {
+    return liveBroadcastError(c, 400, "The bound live stream cannot be found.", "liveStreamNotFound");
+  }
+  if (target !== "complete" && stream.stream_status !== "active") {
+    return liveBroadcastError(c, 400, "The bound stream must be active before transition.", "invalidTransition");
+  }
+  if (target === "testing" && (!broadcast.monitor_stream_enabled || broadcast.life_cycle_status !== "ready")) {
+    return liveBroadcastError(
+      c,
+      400,
+      "The broadcast cannot transition to testing from its current state.",
+      "invalidTransition",
+    );
+  }
+  if (target === "live" && !["ready", "testing"].includes(broadcast.life_cycle_status)) {
+    return liveBroadcastError(
+      c,
+      400,
+      "The broadcast cannot transition to live from its current state.",
+      "invalidTransition",
+    );
+  }
+  if (target === "complete" && !["live", "testing"].includes(broadcast.life_cycle_status)) {
+    return liveBroadcastError(
+      c,
+      400,
+      "The broadcast cannot transition to complete from its current state.",
+      "invalidTransition",
+    );
+  }
+  const timestamp = now();
+  const updated = getYouTubeStore(ctx.store).liveBroadcasts.update(broadcast.id, {
+    life_cycle_status: target as YouTubeLiveBroadcast["life_cycle_status"],
+    actual_start_time: target === "live" && !broadcast.actual_start_time ? timestamp : broadcast.actual_start_time,
+    actual_end_time: target === "complete" ? timestamp : broadcast.actual_end_time,
+  })!;
+  syncLiveBroadcastVideo(ctx, updated);
+  return c.json(selectResource(serializeLiveBroadcast(updated), parts(c)));
+}
+
+function analyticsDate(value: string | undefined): string | undefined {
+  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return undefined;
+  const [year, month, day] = value.split("-").map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day
+    ? value
+    : undefined;
+}
+
+function analyticsReport(c: Context, ctx: YouTubeRouteContext): Response {
+  const auth = oauth(c, ctx, YOUTUBE_SCOPES.ytAnalyticsReadonly);
+  if (auth instanceof Response) return auth;
+  if (!hasYouTubeScope(auth, YOUTUBE_SCOPES.readonly)) {
+    return googleError(c, 403, "The request does not have permission for the requested operation.", "forbidden", {
+      domain: "youtube.common",
+    });
+  }
+  const missing = ["ids", "startDate", "endDate", "metrics"].find((name) => !c.req.query(name));
+  if (missing) {
+    return googleError(c, 400, `The required parameter ${missing} is missing.`, "missingRequiredParameter", {
+      domain: "youtubeAnalytics.parameter",
+      location: missing,
+      locationType: "parameter",
+    });
+  }
+  const startDate = analyticsDate(c.req.query("startDate"));
+  const endDate = analyticsDate(c.req.query("endDate"));
+  if (!startDate || !endDate || startDate > endDate) {
+    return googleError(
+      c,
+      400,
+      "The startDate and endDate parameters must be valid dates in chronological order.",
+      "badRequest",
+      {
+        domain: "youtubeAnalytics.parameter",
+      },
+    );
+  }
+
+  const ids = c.req.query("ids")!;
+  const channelMatch = /^channel==(.+)$/.exec(ids);
+  if (!channelMatch) {
+    return googleError(
+      c,
+      400,
+      "Only channel ids are supported by the local YouTube Analytics emulator.",
+      "invalidIds",
+      {
+        domain: "youtubeAnalytics.parameter",
+        location: "ids",
+        locationType: "parameter",
+      },
+    );
+  }
+  const requestedChannel = channelMatch[1].toLowerCase() === "mine" ? auth.channelId : channelMatch[1];
+  if (!requestedChannel || requestedChannel !== auth.channelId) {
+    return googleError(c, 403, "The request cannot read analytics for the requested channel.", "forbidden", {
+      domain: "youtubeAnalytics.common",
+    });
+  }
+
+  const validMetrics = new Set([
+    "views",
+    "likes",
+    "dislikes",
+    "comments",
+    "shares",
+    "estimatedMinutesWatched",
+    "averageViewDuration",
+    "subscribersGained",
+    "subscribersLost",
+    "videosAddedToPlaylists",
+    "videosRemovedFromPlaylists",
+  ]);
+  const metricNames = splitCommaList(c.req.query("metrics"));
+  const invalidMetric = metricNames.find((metric) => !validMetrics.has(metric));
+  if (!metricNames.length || invalidMetric) {
+    return googleError(
+      c,
+      400,
+      `The metrics parameter must contain supported metrics. Invalid metric: ${invalidMetric ?? "none"}.`,
+      "invalidMetrics",
+      { domain: "youtubeAnalytics.parameter", location: "metrics", locationType: "parameter" },
+    );
+  }
+
+  const ys = getYouTubeStore(ctx.store);
+  const videoDay = (video: YouTubeVideo) => video.published_at.slice(0, 10);
+  let videos = ys.videos
+    .all()
+    .filter(
+      (video) =>
+        !video.deleted &&
+        video.channel_id === auth.channelId &&
+        videoDay(video) >= startDate &&
+        videoDay(video) <= endDate,
+    );
+  const filters = c.req.query("filters");
+  if (filters) {
+    for (const clause of filters.split(";").filter(Boolean)) {
+      const match = /^([a-zA-Z]+)==(.+)$/.exec(clause);
+      if (!match) {
+        return googleError(c, 400, "The filters parameter is malformed.", "invalidFilters", {
+          domain: "youtubeAnalytics.parameter",
+          location: "filters",
+          locationType: "parameter",
+        });
+      }
+      const [, dimension, rawValues] = match;
+      const values = rawValues.split(",").filter(Boolean);
+      if (dimension === "video") videos = videos.filter((video) => values.includes(video.video_id));
+      else if (dimension === "channel") videos = videos.filter((video) => values.includes(video.channel_id));
+      else {
+        return googleError(c, 400, `The filter dimension ${dimension} is not supported.`, "invalidFilters", {
+          domain: "youtubeAnalytics.parameter",
+          location: "filters",
+          locationType: "parameter",
+        });
+      }
+    }
+  }
+
+  const metricValue = (metric: string, items: YouTubeVideo[]): number => {
+    const views = items.reduce((sum, video) => sum + video.view_count, 0);
+    const likes = items.reduce((sum, video) => sum + video.like_count, 0);
+    const comments = items.reduce((sum, video) => sum + video.comment_count, 0);
+    const shares = items.reduce((sum, video) => sum + video.share_count, 0);
+    const values: Record<string, number> = {
+      views,
+      likes,
+      dislikes: 0,
+      comments,
+      shares,
+      estimatedMinutesWatched: views * 2,
+      averageViewDuration: views ? 120 : 0,
+      subscribersGained: 0,
+      subscribersLost: 0,
+      videosAddedToPlaylists: 0,
+      videosRemovedFromPlaylists: 0,
+    };
+    return values[metric] ?? 0;
+  };
+  const metricHeaders = metricNames.map((name) => ({
+    name,
+    columnType: "METRIC",
+    dataType: name === "averageViewDuration" ? "FLOAT" : "INTEGER",
+  }));
+
+  const dimensions = splitCommaList(c.req.query("dimensions"));
+  if (dimensions.length > 1 || dimensions.some((dimension) => !["video", "day"].includes(dimension))) {
+    return googleError(c, 400, "Only one video or day dimension is supported.", "invalidDimensions", {
+      domain: "youtubeAnalytics.parameter",
+      location: "dimensions",
+      locationType: "parameter",
+    });
+  }
+
+  let rows: unknown[][] = [];
+  if (!dimensions.length) {
+    rows = videos.length ? [metricNames.map((metric) => metricValue(metric, videos))] : [];
+  } else if (dimensions.join(",") === "video") {
+    rows = videos.map((video) => [video.video_id, ...metricNames.map((metric) => metricValue(metric, [video]))]);
+  } else {
+    const start = new Date(`${startDate}T00:00:00.000Z`).getTime();
+    const end = new Date(`${endDate}T00:00:00.000Z`).getTime();
+    const days = Math.floor((end - start) / 86400000) + 1;
+    rows = Array.from({ length: Math.min(days, 366) }, (_, index) => {
+      const day = new Date(start + index * 86400000).toISOString().slice(0, 10);
+      const items = videos.filter((video) => videoDay(video) === day);
+      return [day, ...metricNames.map((metric) => metricValue(metric, items))];
+    });
+  }
+
+  const dimensionHeaders = dimensions.map((name) => ({
+    name,
+    columnType: "DIMENSION",
+    dataType: "STRING",
+  }));
+  return c.json({
+    kind: "youtubeAnalytics#resultTable",
+    columnHeaders: [...dimensionHeaders, ...metricHeaders],
+    rows,
+  });
+}
+
 export function apiRoutes(ctx: YouTubeRouteContext): void {
   const { app } = ctx;
+  app.get("/v2/reports", (c) => analyticsReport(c, ctx));
   app.get("/youtube/v3/channels", (c) => channelsList(c, ctx));
   app.put("/youtube/v3/channels", (c) => channelsUpdate(c, ctx));
+  app.get("/youtube/v3/liveBroadcasts", (c) => liveBroadcastsList(c, ctx));
+  app.post("/youtube/v3/liveBroadcasts", (c) => liveBroadcastsInsert(c, ctx));
+  app.put("/youtube/v3/liveBroadcasts", (c) => liveBroadcastsUpdate(c, ctx));
+  app.delete("/youtube/v3/liveBroadcasts", (c) => liveBroadcastsDelete(c, ctx));
+  app.post("/youtube/v3/liveBroadcasts/bind", (c) => liveBroadcastsBind(c, ctx));
+  app.post("/youtube/v3/liveBroadcasts/transition", (c) => liveBroadcastsTransition(c, ctx));
+  app.get("/youtube/v3/liveStreams", (c) => liveStreamsList(c, ctx));
+  app.post("/youtube/v3/liveStreams", (c) => liveStreamsInsert(c, ctx));
+  app.put("/youtube/v3/liveStreams", (c) => liveStreamsUpdate(c, ctx));
+  app.delete("/youtube/v3/liveStreams", (c) => liveStreamsDelete(c, ctx));
   app.get("/youtube/v3/videos", (c) => videosList(c, ctx));
   app.post("/youtube/v3/videos", (c) => videosInsert(c, ctx));
   app.put("/youtube/v3/videos", (c) => videosUpdate(c, ctx));
@@ -1855,6 +2697,7 @@ export function apiRoutes(ctx: YouTubeRouteContext): void {
   app.get("/youtube/v3/videos/getRating", (c) => videosGetRating(c, ctx));
   app.post("/youtube/v3/videos/reportAbuse", (c) => videosReportAbuse(c, ctx));
   app.post("/upload/youtube/v3/videos", (c) => videosInsert(c, ctx));
+  app.put("/upload/youtube/v3/videos", (c) => uploadSessionPut(c, ctx));
   app.put("/upload/youtube/v3/videos/:session_id", (c) => uploadSessionPut(c, ctx));
   app.get("/youtube/v3/playlists", (c) => playlistsList(c, ctx));
   app.post("/youtube/v3/playlists", (c) => playlistsInsert(c, ctx));

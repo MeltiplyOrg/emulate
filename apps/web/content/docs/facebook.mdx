@@ -3,7 +3,7 @@ title: "Facebook Graph API"
 navTitle: "Facebook"
 ---
 
-Facebook Graph API emulation with local Login OAuth, user and Page tokens, public profiles, Pages, publishing, photos, videos, comments and mentions, likes, settings, reviews, blocking, deterministic insights, Page search, webhooks, field selection, and cursor pagination. No request leaves the machine.
+Facebook Graph API emulation with local Login OAuth, user and Page tokens, public profiles, Pages, publishing, photos, videos, Reels, stories, live videos, video A/B tests, comments and mentions, likes, settings, reviews, blocking, deterministic post and video insights, Page search, webhooks, field selection, and cursor pagination. No request leaves the machine.
 
 ## Start
 
@@ -26,6 +26,7 @@ When all services are started together, Facebook listens on `http://localhost:40
 | `https://graph.facebook.com/v27.0/me` | `$FACEBOOK_EMULATOR_URL/v27.0/me` |
 | `https://graph.facebook.com/v27.0/{page-id}/feed` | `$FACEBOOK_EMULATOR_URL/v27.0/{page-id}/feed` |
 | `https://graph.facebook.com/v27.0/debug_token` | `$FACEBOOK_EMULATOR_URL/v27.0/debug_token` |
+| `https://rupload.facebook.com/video-upload/v27.0/{video-id}` | `$FACEBOOK_EMULATOR_URL/video-upload/v27.0/{video-id}` |
 
 ## OAuth
 
@@ -51,12 +52,13 @@ Unknown nonempty bearer tokens are accepted as the seeded fallback user by defau
 | --- | --- |
 | Users | `GET /me`, public-profile fields, `/picture`, `/permissions`, `/accounts`, `/feed`, `/posts`, `/photos`, `/videos`, `/albums`, and `/likes` |
 | Pages | Details, `/feed`, `/posts`, `/published_posts`, `/visitor_posts`, `/photos`, `/videos`, `/albums`, `/tagged`, `/settings`, `/roles`, `/ratings`, and `/blocked` |
-| Publishing | `POST /{page-id}/feed` and `POST /{user-id}/feed` with links, unpublished scheduled posts, duplicate detection, and read-after-write fields |
-| Photos and videos | `POST /{owner-id}/photos` and `POST /{owner-id}/videos` create media objects and linked feed posts |
+| Publishing | `POST /{page-id}/feed` and `POST /{user-id}/feed` with links, attached media, child attachments, unpublished scheduled posts, duplicate detection, and read-after-write fields |
+| Photos and videos | `POST /{owner-id}/photos` and `POST /{owner-id}/videos` create media objects and linked feed posts, including unpublished staged photos, crossposted videos, and slideshow videos |
 | Objects | Post, photo, video, album, and comment reads, supported updates, deletion, and field selection |
 | Comments | Top-level and stream listing, chronological summaries, replies, hiding, deletion, and mention replies using `@[id]` |
 | Likes | Like, unlike, actor listings, and `summary=true` total counts |
-| Insights | `GET /{page-id}/insights`, `GET /{post-id}/insights`, and linked Instagram account or media insights with deterministic metric values |
+| Reels, stories, live video, and experiments | `GET` and `POST /{page-id}/video_reels`, `POST /{page-id}/photo_stories`, `/{page-id}/video_stories`, `/{page-id}/live_videos`, and `/{page-id}/ab_tests`; `POST /video-upload/{version}/{video-id}` completes Reel and video-story upload phases; `GET /{page-id}/stories` reads published story rows |
+| Insights | `GET /{page-id}/insights`, `GET /{post-id}/insights`, `GET /{video-id}/video_insights`, and linked Instagram account or media insights with deterministic metric values |
 | Linked Instagram | `POST /{ig-user-id}/media` and `POST /{ig-user-id}/media_publish` for Pages seeded with `instagram_business_account` |
 | Discovery | `GET /search?type=page&q=...` for seeded Pages |
 | Webhooks | `GET`, `POST`, and `DELETE /{page-id}/subscribed_apps`, with Page-shaped `feed` webhook payloads |
@@ -65,7 +67,7 @@ Comments created through the Pages API are authored by the Page, matching the Pa
 
 ## Publishing behavior
 
-Page posts require a message or link. Links, photo URLs, and video URLs must use HTTP or HTTPS. Consecutive duplicate Page posts return Graph error code `506`. When `published=false`, `scheduled_publish_time` is required and must be between 10 minutes and 30 days in the future. Numeric UNIX timestamps, ISO timestamps, `tomorrow`, and relative strings such as `+2 weeks` are accepted.
+Page posts require a message, link, or attached media. Links, photo URLs, and video URLs must use HTTP or HTTPS. Photos can be staged with `published=false` and then referenced through `attached_media`; stories use separate unpublished photos or upload sessions that accept hosted `file_url` values and binary video bytes. Reel finishing accepts `PUBLISHED`, `DRAFT`, and `SCHEDULED` video states. Consecutive duplicate Page posts return Graph error code `506`. When `published=false` includes `scheduled_publish_time`, the schedule must be between 10 minutes and 30 days in the future. Numeric UNIX timestamps, ISO timestamps, `tomorrow`, and relative strings such as `+2 weeks` are accepted.
 
 Posts record the OAuth client that created them. A post created by one client cannot be updated or deleted through another client. Page mutations check seeded Page tasks such as `CREATE_CONTENT`, `MANAGE`, `MODERATE`, and `ANALYZE`. Unpublished Pages reject comment creation with code `1705`.
 
@@ -110,7 +112,7 @@ facebook:
 
 Pages can link one Instagram professional account through `instagram_business_account`; linked accounts appear in `/me/accounts`, support `/media` and `/media_publish`, and return deterministic account and media insights.
 
-Seed references use `username` as the stable key for a configured user because Facebook people do not have public usernames. The `key` field controls that reference; when omitted, it is derived from the email address or name. Pages, posts, photos, videos, albums, comments, reviews, OAuth clients, and webhook subscriptions can be seeded with deterministic external IDs.
+Seed references use `username` as the stable key for a configured user because Facebook people do not have public usernames. The `key` field controls that reference; when omitted, it is derived from the email address or name. Pages, posts, photos, videos, albums, comments, reviews, OAuth clients, and webhook subscriptions can be seeded with deterministic external IDs. Seeded videos accept optional `video_kind`, `view_count`, and `share_count` values.
 
 ## Webhooks
 
@@ -128,4 +130,4 @@ Seed `facebook.webhooks` with callback URL, events, secret, and active state. In
 
 ## Limits
 
-The emulator models API behavior rather than Facebook's internal systems. It does not enforce app review, Business Manager ownership, real privacy graph visibility, or production rate-limit scoring. User IDs are stable seeded IDs rather than separate app-scoped IDs for each OAuth client. Nested field expansion accepts nested syntax but does not yet apply every nested modifier exactly. Insights are deterministic counters, not sampled analytics. Marketing API objects, ads, Messenger conversations, live video production, events, groups, and commerce surfaces are outside this package's scope.
+The emulator models API behavior rather than Facebook's internal systems. It does not enforce app review, Business Manager ownership, real privacy graph visibility, or production rate-limit scoring. User IDs are stable seeded IDs rather than separate app-scoped IDs for each OAuth client. Nested field expansion accepts nested syntax but does not yet apply every nested modifier exactly. Insights are deterministic counters, not sampled analytics. Marketing API objects, ads, Messenger conversations, events, groups, and commerce surfaces are outside this package's scope. Live video objects and stream metadata are emulated, but the emulator does not receive or process real media streams.

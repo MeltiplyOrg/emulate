@@ -1,12 +1,12 @@
 ---
 name: youtube
-description: Emulated YouTube Data API v3 for local development and testing. Use when the user needs to test Google OAuth for YouTube, YouTube API keys, channels, videos, resumable uploads, playlists, playlist items, search, comment threads, comments, subscriptions, thumbnails, captions, taxonomy, activities, channel sections, webhooks, pagination, or Google-shaped error behavior without a real Google Cloud project or YouTube channel. Triggers include "YouTube Data API", "youtube.googleapis.com", "videos.insert", "resumable upload", "part=snippet", "commentThreads", or any task needing a local YouTube provider.
+description: Emulated YouTube Data API v3 and YouTube Analytics API for local development and testing. Use when the user needs to test Google OAuth for YouTube, YouTube API keys, channels, videos, video statistics reports, resumable uploads, live broadcasts, live streams, playlists, playlist items, search, comment threads, comments, subscriptions, thumbnails, captions, taxonomy, activities, channel sections, webhooks, pagination, or Google-shaped error behavior without a real Google Cloud project or YouTube channel. Triggers include "YouTube Data API", "youtube.googleapis.com", "videos.insert", "resumable upload", "part=snippet", "commentThreads", or any task needing a local YouTube provider.
 allowed-tools: Bash(npx emulate:*), Bash(curl:*)
 ---
 
 # YouTube Data API Emulator
 
-Stateful YouTube Data API v3 emulation with Google-style OAuth, API keys, channels, videos, resumable uploads, playlists, playlist items, search, comments, subscriptions, thumbnails, captions, taxonomy, activities, channel sections, validation, webhooks, and page-token pagination. No request leaves the machine.
+Stateful YouTube Data API v3 and YouTube Analytics emulation with Google-style OAuth, API keys, channels, videos, video statistics reports, resumable uploads, live broadcasts and streams, playlists, playlist items, search, comments, subscriptions, thumbnails, captions, taxonomy, activities, channel sections, validation, webhooks, and page-token pagination. No request leaves the machine.
 
 ## Start
 
@@ -23,13 +23,13 @@ npx emulate --service youtube
 Or programmatically:
 
 ```typescript
-import { createEmulator } from 'emulate'
+import { createEmulator } from "emulate";
 
-const youtube = await createEmulator({ service: 'youtube', port: 4022 })
+const youtube = await createEmulator({ service: "youtube", port: 4022 });
 // youtube.url === 'http://localhost:4022'
 ```
 
-Point code that would use `https://youtube.googleapis.com/youtube/v3` or `https://youtube.googleapis.com/upload/youtube/v3` at `${youtube.url}/youtube/v3` or `${youtube.url}/upload/youtube/v3`. Point OAuth clients at `${youtube.url}/o/oauth2/v2/auth`, `${youtube.url}/oauth2/token`, and `${youtube.url}/oauth2/revoke`.
+Point code that would use `https://www.googleapis.com/youtube/v3` or `https://youtube.googleapis.com/youtube/v3`, the matching upload path families, or `https://youtubeanalytics.googleapis.com/v2/reports` at `${youtube.url}/youtube/v3`, `${youtube.url}/upload/youtube/v3`, or `${youtube.url}/v2/reports`. Point OAuth clients at `${youtube.url}/o/oauth2/v2/auth`, `${youtube.url}/oauth2/token`, and `${youtube.url}/oauth2/revoke`.
 
 ## OAuth and API keys
 
@@ -64,6 +64,7 @@ https://www.googleapis.com/auth/youtube.readonly
 https://www.googleapis.com/auth/youtube.upload
 https://www.googleapis.com/auth/youtube.force-ssl
 https://www.googleapis.com/auth/youtubepartner
+https://www.googleapis.com/auth/yt-analytics.readonly
 ```
 
 ## Endpoints
@@ -73,6 +74,8 @@ https://www.googleapis.com/auth/youtubepartner
 - `POST /youtube/v3/videos/rate`, `GET /youtube/v3/videos/getRating`, and `POST /youtube/v3/videos/reportAbuse` model user feedback and abuse reports.
 - `POST /upload/youtube/v3/videos?uploadType=multipart` accepts multipart/related metadata plus media inserts.
 - `POST /upload/youtube/v3/videos?uploadType=resumable` starts a resumable upload. `PUT` to the returned `Location` uploads byte ranges or probes status. A probe omits `Range` until bytes arrive.
+- `GET`, `POST`, `PUT`, and `DELETE /youtube/v3/liveBroadcasts` manage broadcasts. `POST /youtube/v3/liveBroadcasts/bind` binds a stream, and `POST /youtube/v3/liveBroadcasts/transition` moves a bound broadcast to `testing`, `live`, or `complete` when its current lifecycle permits the transition.
+- `GET`, `POST`, `PUT`, and `DELETE /youtube/v3/liveStreams` manage streams and expose RTMP ingestion metadata. New streams are active because the emulator does not ingest RTMP bytes. Binding an active stream to a broadcast with `enableAutoStart` starts that broadcast immediately.
 - `GET`, `POST`, `PUT`, and `DELETE /youtube/v3/playlists` manage playlists.
 - `GET`, `POST`, `PUT`, and `DELETE /youtube/v3/playlistItems` manage playlist membership and positions.
 - `GET /youtube/v3/search` searches local public channels, videos, and playlists.
@@ -85,6 +88,7 @@ https://www.googleapis.com/auth/youtubepartner
 - `GET /youtube/v3/videoCategories`, `/youtube/v3/i18nLanguages`, `/youtube/v3/i18nRegions`, and `/youtube/v3/videoAbuseReportReasons` read taxonomy.
 - `GET /youtube/v3/activities` reads upload and playlist activity for channels, the authenticated channel, or the subscription-home feed.
 - `GET`, `POST`, `PUT`, and `DELETE /youtube/v3/channelSections` manage channel sections and referenced playlists or channels.
+- `GET /v2/reports` returns YouTube Analytics result tables for the authenticated channel. It requires `ids`, `startDate`, `endDate`, and `metrics`; supports `filters=video==<VIDEO_ID>` and optional `video` or `day` dimensions; and reports stored views, likes, comments, and shares. Lifetime counters are attributed to each video publication date for `day` rows.
 
 ## Examples
 
@@ -137,7 +141,33 @@ curl -X POST "$YOUTUBE_URL/upload/youtube/v3/videos?uploadType=resumable&part=sn
   -i
 ```
 
-Use the `Location` response header as the upload URL. Probe progress with an empty body and `Content-Range: bytes */<TOTAL>`; unfinished uploads return 308 with a `Range` header. Upload chunks in order with `Content-Range: bytes <FIRST>-<LAST>/<TOTAL>`. The final chunk returns 201 and the created `youtube#video` resource.
+Use the `Location` response header as the upload URL. Direct local initiation returns Google's canonical opaque session URI, `https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&upload_id=<SESSION>`, so provider clients can validate and rewrite it like a real upload URI. Probe progress with an empty body and `Content-Range: bytes */<TOTAL>`; unfinished uploads return 308 with a `Range` header. Upload chunks in order with `Content-Range: bytes <FIRST>-<LAST>/<TOTAL>`. The final chunk returns 201 and the created `youtube#video` resource.
+
+Create a live broadcast, stream, and binding in the same order used by applications with an external encoder:
+
+```bash
+curl -X POST "$YOUTUBE_URL/youtube/v3/liveBroadcasts?part=snippet,status,contentDetails" \
+  -H "Authorization: Bearer <ACCESS_TOKEN>" \
+  -H "Content-Type: application/json" \
+  -d '{"snippet":{"title":"Local live event","scheduledStartTime":"2027-01-01T12:00:00.000Z"},"status":{"privacyStatus":"unlisted"},"contentDetails":{"enableAutoStart":true,"monitorStream":{"enableMonitorStream":false}}}'
+
+curl -X POST "$YOUTUBE_URL/youtube/v3/liveStreams?part=snippet,cdn,status,contentDetails" \
+  -H "Authorization: Bearer <ACCESS_TOKEN>" \
+  -H "Content-Type: application/json" \
+  -d '{"snippet":{"title":"Local live event"},"cdn":{"ingestionType":"rtmp","resolution":"variable","frameRate":"variable"},"contentDetails":{"isReusable":false}}'
+
+curl -X POST "$YOUTUBE_URL/youtube/v3/liveBroadcasts/bind?id=<BROADCAST_ID>&streamId=<STREAM_ID>&part=id,contentDetails,status" \
+  -H "Authorization: Bearer <ACCESS_TOKEN>"
+```
+
+Read the stream with `part=cdn` to obtain `cdn.ingestionInfo.rtmpsIngestionAddress` and `streamName`. End a live broadcast with `POST /youtube/v3/liveBroadcasts/transition?broadcastStatus=complete&id=<BROADCAST_ID>&part=id,status`.
+
+Read lifetime statistics for one video through YouTube Analytics:
+
+```bash
+curl "$YOUTUBE_URL/v2/reports?ids=channel==<CHANNEL_ID>&startDate=2005-02-14&endDate=<YYYY-MM-DD>&metrics=views,likes,comments,shares&filters=video==<VIDEO_ID>" \
+  -H "Authorization: Bearer <ACCESS_TOKEN>"
+```
 
 ## Validation and response behavior
 
@@ -191,7 +221,7 @@ youtube:
       description: A seeded video for local integration tests.
 ```
 
-Supported seed keys are `users`, `channels`, `videos`, `playlists`, `playlist_items`, `comments`, `subscriptions`, `captions`, `channel_sections`, `oauth_clients`, `api_keys`, `webhooks`, and `strict_scopes`. Channels also accept optional `thumbnail_url` and `banner_url` values. Seed references use titles, handles, channel IDs, email addresses, or explicit IDs depending on the object.
+Supported seed keys are `users`, `channels`, `videos`, `playlists`, `playlist_items`, `comments`, `subscriptions`, `captions`, `channel_sections`, `oauth_clients`, `api_keys`, `webhooks`, and `strict_scopes`. Channels also accept optional `thumbnail_url` and `banner_url` values. Seeded videos accept optional `view_count`, `like_count`, `comment_count`, and `share_count` values used by YouTube Analytics. Seed references use titles, handles, channel IDs, email addresses, or explicit IDs depending on the object.
 
 ## Webhooks
 

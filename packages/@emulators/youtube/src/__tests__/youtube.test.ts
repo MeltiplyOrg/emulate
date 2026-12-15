@@ -445,7 +445,9 @@ describe("YouTube channels and videos", () => {
       body: JSON.stringify({ snippet: { title: "IPv6 proxied upload" } }),
     });
     expect(init.status).toBe(200);
-    expect(init.headers.get("location")).toContain("https://youtube.googleapis.com/upload/youtube/v3/videos/");
+    expect(init.headers.get("location")).toContain(
+      "https://youtube.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&upload_id=",
+    );
   });
 
   it("uses a configured public base URL when a proxy rewrites the backend host", async () => {
@@ -458,7 +460,9 @@ describe("YouTube channels and videos", () => {
       body: JSON.stringify({ snippet: { title: "Proxied upload" } }),
     });
     expect(init.status).toBe(200);
-    expect(init.headers.get("location")).toContain("https://youtube.googleapis.com/upload/youtube/v3/videos/");
+    expect(init.headers.get("location")).toContain(
+      "https://youtube.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&upload_id=",
+    );
   });
 
   it("preserves adapter mount paths in resumable upload locations", async () => {
@@ -477,8 +481,27 @@ describe("YouTube channels and videos", () => {
     });
     expect(init.status).toBe(200);
     expect(init.headers.get("location")).toContain(
-      "https://youtube.googleapis.com/mounted/youtube/upload/youtube/v3/videos/",
+      "https://youtube.googleapis.com/mounted/youtube/upload/youtube/v3/videos?uploadType=resumable&upload_id=",
     );
+  });
+
+  it("returns Google's canonical opaque resumable session URI for direct local requests", async () => {
+    const server = setup();
+    const init = await api(server, `/upload/youtube/v3/videos?uploadType=resumable&part=snippet`, {
+      ...jsonBody({ snippet: { title: "Canonical upload" } }),
+    });
+    expect(init.status).toBe(200);
+    const uploadUrl = new URL(init.headers.get("location")!);
+    expect(uploadUrl.origin).toBe("https://www.googleapis.com");
+    expect(uploadUrl.pathname).toBe("/upload/youtube/v3/videos");
+    expect(uploadUrl.searchParams.get("uploadType")).toBe("resumable");
+    expect(uploadUrl.searchParams.get("upload_id")).toBeTruthy();
+
+    const probe = await server.app.request(uploadUrl.toString(), {
+      method: "PUT",
+      headers: { Authorization: `Bearer ${token}`, "Content-Range": "bytes */1" },
+    });
+    expect(probe.status).toBe(308);
   });
 
   it("implements resumable upload initiation, status probe, completion, and video creation", async () => {
@@ -501,8 +524,10 @@ describe("YouTube channels and videos", () => {
     );
     expect(init.status).toBe(200);
     const uploadUrl = init.headers.get("location");
-    expect(uploadUrl).toContain("https://youtube.googleapis.com/upload/youtube/v3/videos/");
-    const uploadSessionId = uploadUrl!.split("/").at(-1)!;
+    expect(uploadUrl).toContain(
+      "https://youtube.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&upload_id=",
+    );
+    const uploadSessionId = new URL(uploadUrl!).searchParams.get("upload_id")!;
     const state = await server.app.request(`${base}/_youtube/state`);
     expect(JSON.stringify(await json(state))).not.toContain(uploadSessionId);
 

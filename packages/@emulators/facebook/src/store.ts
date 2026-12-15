@@ -1,5 +1,6 @@
 import type { Store } from "@emulators/core";
 import type {
+  FacebookAbTest,
   FacebookAlbum,
   FacebookComment,
   FacebookInstagramMedia,
@@ -12,6 +13,7 @@ import type {
   FacebookPhoto,
   FacebookPost,
   FacebookReview,
+  FacebookStory,
   FacebookTokenRecord,
   FacebookUser,
   FacebookVideo,
@@ -24,6 +26,8 @@ export function getFacebookStore(store: Store) {
     posts: store.collection<FacebookPost>("facebook.posts", ["post_id", "owner_id", "author_id"]),
     photos: store.collection<FacebookPhoto>("facebook.photos", ["photo_id", "owner_id", "post_id", "album_id"]),
     videos: store.collection<FacebookVideo>("facebook.videos", ["video_id", "owner_id", "post_id"]),
+    stories: store.collection<FacebookStory>("facebook.stories", ["story_id", "page_id", "media_id", "post_id"]),
+    abTests: store.collection<FacebookAbTest>("facebook.ab_tests", ["ab_test_id", "page_id"]),
     albums: store.collection<FacebookAlbum>("facebook.albums", ["album_id", "owner_id"]),
     comments: store.collection<FacebookComment>("facebook.comments", ["comment_id", "object_id", "parent_comment_id"]),
     instagramContainers: store.collection<FacebookInstagramMediaContainer>("facebook.instagram_containers", [
@@ -73,6 +77,8 @@ export function nextFacebookId(
     | "album"
     | "like"
     | "subscription"
+    | "story"
+    | "ab_test"
     | "instagram_container"
     | "instagram_media",
 ): string {
@@ -94,6 +100,8 @@ export function nextFacebookId(
     album: 1015130000000000n,
     like: 1n,
     subscription: 1n,
+    story: 3400000000000000n,
+    ab_test: 3500000000000000n,
     instagram_container: 1790000000000000n,
     instagram_media: 1791000000000000n,
   };
@@ -106,6 +114,8 @@ export function nextFacebookId(
     video: { collection: "facebook.videos", field: "video_id" },
     comment: { collection: "facebook.comments", field: "comment_id", composite: true },
     album: { collection: "facebook.albums", field: "album_id" },
+    story: { collection: "facebook.stories", field: "story_id" },
+    ab_test: { collection: "facebook.ab_tests", field: "ab_test_id" },
     instagram_container: { collection: "facebook.instagram_containers", field: "container_id" },
     instagram_media: { collection: "facebook.instagram_media", field: "media_id" },
   };

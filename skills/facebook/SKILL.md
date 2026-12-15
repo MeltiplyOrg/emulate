@@ -1,12 +1,12 @@
 ---
 name: facebook
-description: Emulated Facebook Graph API for local development and testing. Use when the user needs to test Facebook Login OAuth, user and Page access tokens, Pages, feed publishing, photos, videos, comments, mention replies, likes, Page settings, roles, ratings, blocked users, insights, Page search, webhooks, pagination, or Meta Graph error behavior without a real Facebook app, user, or Page. Triggers include "Facebook Graph API", "graph.facebook.com", "Facebook Login", "pages_manage_posts", "Page access token", "subscribed_apps", or any task needing a local Facebook provider.
+description: Emulated Facebook Graph API for local development and testing. Use when the user needs to test Facebook Login OAuth, user and Page access tokens, Pages, feed publishing, photos, videos, Reels, stories, live videos, video A/B tests, comments, mention replies, likes, Page settings, roles, ratings, blocked users, post and video insights, Page search, webhooks, pagination, or Meta Graph error behavior without a real Facebook app, user, or Page. Triggers include "Facebook Graph API", "graph.facebook.com", "Facebook Login", "pages_manage_posts", "Page access token", "subscribed_apps", or any task needing a local Facebook provider.
 allowed-tools: Bash(npx emulate:*), Bash(curl:*)
 ---
 
 # Facebook Graph API Emulator
 
-Stateful Facebook Graph API emulation with local Login OAuth, user and Page tokens, public profiles, Pages, publishing, media objects, comments and mention replies, likes, Page administration, deterministic insights, Page search, webhooks, field selection, and cursor pagination. No request leaves the machine.
+Stateful Facebook Graph API emulation with local Login OAuth, user and Page tokens, public profiles, Pages, publishing, media objects, Reels, stories, live videos, video A/B tests, comments and mention replies, likes, Page administration, deterministic post and video insights, Page search, webhooks, field selection, and cursor pagination. No request leaves the machine.
 
 ## Start
 
@@ -63,13 +63,16 @@ Unknown nonempty bearer tokens are accepted as the fallback user by default, so 
 - `GET /{page-id}` reads Page details.
 - `GET /{page-id}/feed`, `/posts`, `/published_posts`, `/visitor_posts`, `/photos`, `/videos`, `/albums`, `/tagged`, `/settings`, `/roles`, `/ratings`, and `/blocked` read Page edges.
 - `POST /{page-id}/feed` and `POST /{user-id}/feed` create feed posts.
-- `POST /{owner-id}/photos` and `POST /{owner-id}/videos` create media objects and linked feed posts.
+- `POST /{owner-id}/photos` and `POST /{owner-id}/videos` create media objects and linked feed posts, including unpublished staged photos, crossposted videos, and slideshow videos.
+- `GET` and `POST /{page-id}/video_reels` list and publish Reels.
+- `POST /{page-id}/live_videos`, `/{page-id}/photo_stories`, `/{page-id}/video_stories`, and `/{page-id}/ab_tests` create live broadcasts, stories, and video experiments. `POST /video-upload/{version}/{video-id}` completes Reel and video-story uploads with a remote `file_url` header or binary bytes with `offset` and `file_size` headers.
+- `GET /{page-id}/stories` reads published story rows keyed by `media_id` and `post_id`.
 - `GET`, `POST`, and `DELETE /{post-id}` read, update, and delete posts within the permissions the emulator models.
 - `GET` and `POST /{object-id}/comments` read and create comments on posts, photos, videos, albums, and comments.
 - `POST /{post-or-comment-id}` with a message containing `@[id]` creates a mention reply and returns `{ "id": "comment_id" }`.
 - `POST` and `DELETE /{object-id}/likes` like and unlike supported objects.
 - `GET /{object-id}/likes?summary=true` returns actor listings and total counts.
-- `GET /{page-id}/insights`, `GET /{post-id}/insights`, `GET /{ig-user-id}/insights`, and `GET /{instagram-media-id}/insights` return deterministic metrics.
+- `GET /{page-id}/insights`, `GET /{post-id}/insights`, `GET /{video-id}/video_insights`, `GET /{ig-user-id}/insights`, and `GET /{instagram-media-id}/insights` return deterministic metrics.
 - `POST /{ig-user-id}/media` and `POST /{ig-user-id}/media_publish` create and publish media for a linked Instagram professional account.
 - `GET /search?type=page&q=<QUERY>` searches seeded Pages.
 - `GET`, `POST`, and `DELETE /{page-id}/subscribed_apps` manage local Page app installation for webhooks.
@@ -103,7 +106,7 @@ curl -X POST "$FACEBOOK_URL/v27.0/<PAGE_ID>/photos" \
   -d "url=https%3A%2F%2Fexample.com%2Fphoto.jpg&caption=A+local+photo"
 ```
 
-Page posts require a message or link. Consecutive duplicate Page posts return Graph error code `506`. When `published=false`, `scheduled_publish_time` is required and must be between 10 minutes and 30 days in the future. Numeric UNIX timestamps, ISO timestamps, `tomorrow`, and relative strings such as `+2 weeks` are accepted.
+Page posts require a message, link, or attached media. Feed publishing accepts `attached_media`, `child_attachments`, and `multi_share_optimized`; attached photos must already exist as unpublished Page photos. Reel finishing accepts `PUBLISHED`, `DRAFT`, and `SCHEDULED` video states. Consecutive duplicate Page posts return Graph error code `506`. When `published=false` includes `scheduled_publish_time`, the schedule must be between 10 minutes and 30 days in the future. Numeric UNIX timestamps, ISO timestamps, `tomorrow`, and relative strings such as `+2 weeks` are accepted.
 
 ## Validation and response behavior
 
@@ -148,7 +151,7 @@ facebook:
 
 Pages can link one Instagram professional account through `instagram_business_account`; linked accounts appear in `/me/accounts`, support `/media` and `/media_publish`, and return deterministic account and media insights.
 
-Seed references use `username` as the stable key for a configured user because Facebook people do not have public usernames. The `key` field controls that reference; when omitted, it is derived from the email address or name. Pages, posts, photos, videos, albums, comments, reviews, OAuth clients, and webhook subscriptions can use deterministic external IDs.
+Seed references use `username` as the stable key for a configured user because Facebook people do not have public usernames. The `key` field controls that reference; when omitted, it is derived from the email address or name. Pages, posts, photos, videos, albums, comments, reviews, OAuth clients, and webhook subscriptions can use deterministic external IDs. Seeded videos accept optional `video_kind`, `view_count`, and `share_count` values.
 
 ## Webhooks
 

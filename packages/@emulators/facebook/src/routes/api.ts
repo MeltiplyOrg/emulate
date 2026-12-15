@@ -7,6 +7,7 @@ import {
   type FacebookLogicalScope,
 } from "../auth.js";
 import type {
+  FacebookAbTest,
   FacebookActorType,
   FacebookAlbum,
   FacebookComment,
@@ -16,6 +17,7 @@ import type {
   FacebookPageTask,
   FacebookPhoto,
   FacebookPost,
+  FacebookStory,
   FacebookUser,
   FacebookVideo,
 } from "../entities.js";
@@ -44,6 +46,9 @@ import {
   serializeFacebookVideo,
   splitCommaList,
   facebookTimestamp,
+  initialFacebookVideoStatus,
+  readyFacebookVideoStatus,
+  uploadedFacebookVideoStatus,
   facebookActorReference,
   facebookCommentTargetPage,
   metaError,
@@ -124,6 +129,8 @@ const POST_FIELDS = new Set([
   "is_hidden",
   "is_published",
   "link",
+  "likes",
+  "comments",
   "message",
   "object_id",
   "parent_id",
@@ -164,9 +171,33 @@ const VIDEO_FIELDS = new Set([
   "format",
   "from",
   "length",
+  "likes",
+  "comments",
   "name",
   "picture",
+  "secure_stream_url",
+  "stream_url",
+  "stream_secondary_urls",
+  "secure_stream_secondary_urls",
+  "dash_ingest_url",
+  "dash_ingest_secondary_urls",
   "source",
+  "status",
+]);
+
+const AB_TEST_FIELDS = new Set([
+  "id",
+  "name",
+  "description",
+  "control_video_id",
+  "experiment_video_ids",
+  "optimization_goal",
+  "duration",
+  "publish_status",
+  "scheduled_experiment_timestamp",
+  "created_time",
+  "creation_time",
+  "updated_time",
 ]);
 
 const ALBUM_FIELDS = new Set([
@@ -222,6 +253,7 @@ type ResolvedObject =
   | { kind: "post"; post: FacebookPost }
   | { kind: "photo"; photo: FacebookPhoto }
   | { kind: "video"; video: FacebookVideo }
+  | { kind: "ab_test"; abTest: FacebookAbTest }
   | { kind: "album"; album: FacebookAlbum }
   | { kind: "instagram_business"; account: NonNullable<FacebookPage["instagram_business_account"]> }
   | { kind: "instagram_container"; container: FacebookInstagramMediaContainer }
@@ -247,6 +279,8 @@ function resolveObject(
   if (video && !video.deleted) return { kind: "video", video };
   const comment = fs.comments.findOneBy("comment_id", objectId);
   if (comment && !comment.deleted) return { kind: "comment", comment };
+  const abTest = fs.abTests.findOneBy("ab_test_id", objectId);
+  if (abTest) return { kind: "ab_test", abTest };
   const album = fs.albums.findOneBy("album_id", objectId);
   if (album) return { kind: "album", album };
   const page = fs.pages.findOneBy("page_id", objectId);
@@ -487,6 +521,8 @@ function createPostRecord(
     feedTargeting?: unknown;
     objectId?: string | null;
     objectType?: "photo" | "video" | null;
+    attachedMediaIds?: string[];
+    childAttachments?: unknown[];
     statusType?: string;
     fullPicture?: string | null;
     clientId?: string | null;
@@ -538,6 +574,8 @@ function createPostRecord(
     impressions: 0,
     clicks: 0,
     reactions_total: 0,
+    attached_media_ids: input.attachedMediaIds ?? [],
+    child_attachments: input.childAttachments ?? [],
     deleted: false,
   });
   return post;
@@ -553,6 +591,11 @@ function publishPostResponse(c: Context<AppEnv>, ctx: FacebookApiContext, post: 
   return c.json({ id: post.post_id });
 }
 
+function arrayParam(value: unknown): unknown[] | undefined {
+  const parsed = parseJsonValue(value);
+  return Array.isArray(parsed) ? parsed : undefined;
+}
+
 function createPagePost(
   c: Context<AppEnv>,
   ctx: FacebookApiContext,
@@ -565,12 +608,46 @@ function createPagePost(
   const taskError = requirePageTask(c, page, auth.user, ["CREATE_CONTENT", "MANAGE"]);
   if (taskError) return taskError;
 
+  const fs = getFacebookStore(ctx.store);
   const message = typeof params.message === "string" ? params.message : undefined;
   const link = typeof params.link === "string" ? params.link : undefined;
-  if (!message && !link) return invalidParameterError(c, "Either message or link is required.");
+  const attachedInput = params.attached_media === undefined ? [] : arrayParam(params.attached_media);
+  if (!attachedInput) return invalidParameterError(c, "attached_media must be a JSON array.");
+  const attachedMediaIds: string[] = [];
+  for (const item of attachedInput) {
+    const id =
+      item && typeof item === "object" && !Array.isArray(item)
+        ? (item as Record<string, unknown>).media_fbid
+        : undefined;
+    if (typeof id !== "string" || !id) return invalidParameterError(c, "Each attached_media item requires media_fbid.");
+    const photo = fs.photos.findOneBy("photo_id", id);
+    if (!photo || photo.deleted || photo.post_id || photo.owner_type !== "page" || photo.owner_id !== page.page_id) {
+      return invalidParameterError(c, "attached_media must reference existing unpublished photos owned by the Page.");
+    }
+    attachedMediaIds.push(id);
+  }
+  const childAttachments = params.child_attachments === undefined ? [] : arrayParam(params.child_attachments);
+  if (!childAttachments) return invalidParameterError(c, "child_attachments must be a JSON array.");
+  if (!message && !link && !attachedMediaIds.length && !childAttachments.length) {
+    return invalidParameterError(c, "Either message, link, or attached media is required.");
+  }
   if (link && !isHttpUrl(link)) return invalidParameterError(c, "link must be a valid HTTP or HTTPS URL.");
-  for (const key of ["published"]) {
+  for (const key of ["published", "multi_share_optimized"]) {
     if (invalidBooleanValue(params[key])) return invalidParameterError(c, `${key} must be a boolean.`);
+  }
+  if (attachedMediaIds.length > 10)
+    return invalidParameterError(c, "attached_media cannot contain more than ten photos.");
+  if (childAttachments.length) {
+    if (!link) return invalidParameterError(c, "link is required when child_attachments is provided.");
+    if (
+      childAttachments.some((item) => {
+        if (!item || typeof item !== "object" || Array.isArray(item)) return true;
+        const card = item as Record<string, unknown>;
+        return typeof card.link !== "string" || !isHttpUrl(card.link);
+      })
+    ) {
+      return invalidParameterError(c, "Each child_attachments item requires a valid HTTP or HTTPS link.");
+    }
   }
 
   const now = Date.now();
@@ -582,8 +659,7 @@ function createPagePost(
     );
   }
   const published = params.published === undefined ? scheduled === undefined : parseBoolean(params.published, true);
-  if (!published) {
-    if (!scheduled) return invalidParameterError(c, "scheduled_publish_time is required when published is false.");
+  if (!published && scheduled) {
     const delay = scheduled * 1000 - now;
     if (delay < 10 * 60 * 1000 || delay > 30 * 24 * 60 * 60 * 1000) {
       return invalidParameterError(
@@ -593,13 +669,13 @@ function createPagePost(
     }
   }
 
-  const fs = getFacebookStore(ctx.store);
   const latest = postSort(fs.posts.findBy("owner_id", page.page_id).filter((post) => !post.deleted))[0];
   if (
     latest &&
     latest.author_id === page.page_id &&
     latest.message === (message ?? null) &&
-    latest.link === (link ?? null)
+    latest.link === (link ?? null) &&
+    latest.attached_media_ids.join(",") === attachedMediaIds.join(",")
   ) {
     return duplicatePostError(c);
   }
@@ -616,8 +692,19 @@ function createPagePost(
     scheduledPublishTime: published ? null : scheduled,
     targeting: parseJsonValue(params.targeting),
     feedTargeting: parseJsonValue(params.feed_targeting),
+    objectId: attachedMediaIds[0] ?? null,
+    objectType: attachedMediaIds.length ? "photo" : null,
+    attachedMediaIds,
+    childAttachments,
+    fullPicture: attachedMediaIds[0]
+      ? (fs.photos.findOneBy("photo_id", attachedMediaIds[0])?.images[0]?.source ?? null)
+      : null,
     clientId: auth.clientId,
   });
+  for (const id of attachedMediaIds) {
+    const photo = fs.photos.findOneBy("photo_id", id);
+    if (photo) fs.photos.update(photo.id, { post_id: post.post_id });
+  }
   emitFeedWebhook(ctx, page, postWebhookValue(ctx, page, post, "add"));
   return publishPostResponse(c, ctx, post);
 }
@@ -961,7 +1048,11 @@ function createPhoto(
         : typeof params.name === "string"
           ? params.name
           : undefined;
-  const noStory = parseBoolean(params.no_story, false);
+  for (const key of ["no_story", "published"]) {
+    if (invalidBooleanValue(params[key])) return invalidParameterError(c, `${key} must be a boolean.`);
+  }
+  const published = parseBoolean(params.published, true);
+  const noStory = parseBoolean(params.no_story, false) || !published;
   const albumId = typeof params.album_id === "string" ? params.album_id : undefined;
   const fs = getFacebookStore(ctx.store);
   if (albumId && !fs.albums.findOneBy("album_id", albumId))
@@ -1032,6 +1123,83 @@ function createPhoto(
   return c.json(response);
 }
 
+function insertVideoRecord(
+  ctx: FacebookApiContext,
+  input: {
+    ownerType: FacebookActorType;
+    ownerId: string;
+    authorType: FacebookActorType;
+    authorId: string;
+    authorName: string;
+    source: string;
+    title?: string | null;
+    description?: string | null;
+    picture?: string | null;
+    length?: number | null;
+    kind?: FacebookVideo["video_kind"];
+    status?: FacebookVideo["status"];
+    liveStatus?: string | null;
+    secureStreamUrl?: string | null;
+    videoId?: string;
+  },
+): FacebookVideo {
+  const videoId = input.videoId ?? nextFacebookId(ctx.store, "video");
+  const created = facebookTimestamp();
+  return getFacebookStore(ctx.store).videos.insert({
+    video_id: videoId,
+    owner_type: input.ownerType,
+    owner_id: input.ownerId,
+    author_type: input.authorType,
+    author_id: input.authorId,
+    author_name: input.authorName,
+    post_id: null,
+    name: input.title ?? null,
+    description: input.description ?? null,
+    source: input.source,
+    picture: input.picture ?? null,
+    embed_html: `<iframe src="https://www.facebook.com/plugins/video.php?href=${encodeURIComponent(input.source)}" width="1280" height="720"></iframe>`,
+    length: input.length ?? null,
+    video_kind: input.kind ?? "video",
+    status: input.status ?? readyFacebookVideoStatus(),
+    live_status: input.liveStatus ?? null,
+    secure_stream_url: input.secureStreamUrl ?? null,
+    view_count: 0,
+    share_count: 0,
+    created_time: created,
+    updated_time: created,
+    deleted: false,
+  });
+}
+
+function attachVideoPost(
+  ctx: FacebookApiContext,
+  video: FacebookVideo,
+  input: {
+    message?: string | null;
+    published?: boolean;
+    clientId?: string | null;
+    statusType?: string;
+    scheduledPublishTime?: number | null;
+  },
+): FacebookPost {
+  const post = createPostRecord(ctx, {
+    ownerType: video.owner_type,
+    ownerId: video.owner_id,
+    authorType: video.author_type,
+    authorId: video.author_id,
+    authorName: video.author_name,
+    message: input.message ?? video.description ?? video.name,
+    objectId: video.video_id,
+    objectType: "video",
+    statusType: input.statusType ?? "added_video",
+    published: input.published,
+    scheduledPublishTime: input.scheduledPublishTime,
+    clientId: input.clientId,
+  });
+  getFacebookStore(ctx.store).videos.update(video.id, { post_id: post.post_id });
+  return post;
+}
+
 function createVideo(
   c: Context<AppEnv>,
   ctx: FacebookApiContext,
@@ -1049,60 +1217,485 @@ function createVideo(
   } else if (!auth.user || auth.user.facebook_id !== owner.user.facebook_id) {
     return permissionError(c, "user_videos");
   }
-  const source =
+  if (invalidBooleanValue(params.published)) return invalidParameterError(c, "published must be a boolean.");
+  const fs = getFacebookStore(ctx.store);
+  let source =
     typeof params.file_url === "string"
       ? params.file_url
       : typeof params.source === "string"
         ? params.source
         : undefined;
+  let inheritedPicture: string | null = null;
+  let inheritedLength: number | null = null;
+  const crosspostedId = typeof params.crossposted_video_id === "string" ? params.crossposted_video_id : undefined;
+  if (crosspostedId) {
+    const sourceVideo = fs.videos.findOneBy("video_id", crosspostedId);
+    if (!sourceVideo || sourceVideo.deleted) {
+      return invalidParameterError(c, "crossposted_video_id does not reference an existing video.");
+    }
+    source = sourceVideo.source;
+    inheritedPicture = sourceVideo.picture;
+    inheritedLength = sourceVideo.length;
+  }
+  const slideshow = parseJsonValue(params.slideshow_spec);
+  if (slideshow !== undefined) {
+    if (!slideshow || typeof slideshow !== "object" || Array.isArray(slideshow)) {
+      return invalidParameterError(c, "slideshow_spec must be a JSON object.");
+    }
+    const images = arrayParam((slideshow as Record<string, unknown>).images_urls);
+    if (
+      !images ||
+      images.length < 3 ||
+      images.length > 7 ||
+      images.some((url) => typeof url !== "string" || !isHttpUrl(url))
+    ) {
+      return invalidParameterError(
+        c,
+        "slideshow_spec.images_urls must contain three to seven valid HTTP or HTTPS image URLs.",
+      );
+    }
+    source = images[0] as string;
+  }
   if (!source || !isHttpUrl(source))
-    return invalidParameterError(c, "file_url or source must be a valid HTTP or HTTPS video URL.");
+    return invalidParameterError(
+      c,
+      "file_url, source, crossposted_video_id, or slideshow_spec must provide a valid HTTP or HTTPS video source.",
+    );
   const description = typeof params.description === "string" ? params.description : undefined;
   const title =
     typeof params.title === "string" ? params.title : typeof params.name === "string" ? params.name : undefined;
   const actor = isPage
     ? { type: "page" as const, id: owner.page.page_id, name: owner.page.name }
     : { type: "user" as const, id: owner.user.facebook_id, name: owner.user.name };
-  const videoId = nextFacebookId(ctx.store, "video");
-  const created = facebookTimestamp();
-  const fs = getFacebookStore(ctx.store);
-  const video = fs.videos.insert({
-    video_id: videoId,
-    owner_type: isPage ? "page" : "user",
-    owner_id: isPage ? owner.page.page_id : owner.user.facebook_id,
-    author_type: actor.type,
-    author_id: actor.id,
-    author_name: actor.name,
-    post_id: null,
-    name: title ?? null,
-    description: description ?? null,
-    source,
-    picture: typeof params.picture === "string" ? params.picture : null,
-    embed_html: `<iframe src="https://www.facebook.com/plugins/video.php?href=${encodeURIComponent(source)}" width="1280" height="720"></iframe>`,
-    length: typeof params.length === "number" ? params.length : null,
-    created_time: created,
-    updated_time: created,
-    deleted: false,
-  });
-  const post = createPostRecord(ctx, {
+  const published = parseBoolean(params.published, true);
+  const video = insertVideoRecord(ctx, {
     ownerType: isPage ? "page" : "user",
     ownerId: isPage ? owner.page.page_id : owner.user.facebook_id,
     authorType: actor.type,
     authorId: actor.id,
     authorName: actor.name,
+    source,
+    title,
+    description,
+    picture: typeof params.picture === "string" ? params.picture : inheritedPicture,
+    length: typeof params.length === "number" ? params.length : inheritedLength,
+  });
+  const post = attachVideoPost(ctx, video, {
     message: description ?? title,
-    objectId: video.video_id,
-    objectType: "video",
-    statusType: "added_video",
+    published,
     clientId: auth.clientId,
   });
-  fs.videos.update(video.id, { post_id: post.post_id });
   if (isPage)
     emitFeedWebhook(ctx, owner.page, {
       ...postWebhookValue(ctx, owner.page, post, "add", "video"),
       video_id: video.video_id,
     });
   return c.json({ id: video.video_id });
+}
+
+function requirePageContentAuth(
+  c: Context<AppEnv>,
+  ctx: FacebookApiContext,
+  page: FacebookPage,
+): FacebookAuthContext | Response {
+  const authResult = requireFacebookAuth(c, ctx.store, "pages_manage_posts");
+  if (authResult instanceof Response) return authResult;
+  const taskError = requirePageTask(c, page, authResult.auth.user, ["CREATE_CONTENT", "MANAGE"]);
+  if (taskError) return taskError;
+  for (const scope of ["pages_show_list", "pages_read_engagement"]) {
+    if (!authResult.auth.scopes.includes(scope)) return permissionError(c, scope);
+  }
+  return authResult.auth;
+}
+
+function createStoryRecord(
+  ctx: FacebookApiContext,
+  input: {
+    page: FacebookPage;
+    mediaId: string;
+    mediaType: FacebookStory["media_type"];
+    postId: string;
+  },
+): FacebookStory {
+  const created = facebookTimestamp();
+  return getFacebookStore(ctx.store).stories.insert({
+    story_id: nextFacebookId(ctx.store, "story"),
+    page_id: input.page.page_id,
+    media_id: input.mediaId,
+    media_type: input.mediaType,
+    post_id: input.postId,
+    status: "PUBLISHED",
+    url: `https://www.facebook.com/stories/${input.postId}`,
+    created_time: created,
+  });
+}
+
+function createLiveVideo(
+  c: Context<AppEnv>,
+  ctx: FacebookApiContext,
+  page: FacebookPage,
+  params: Record<string, unknown>,
+): Response {
+  const auth = requirePageContentAuth(c, ctx, page);
+  if (auth instanceof Response) return auth;
+  if (!auth.scopes.includes("publish_video")) return permissionError(c, "publish_video");
+  const status = typeof params.status === "string" ? params.status : "LIVE_NOW";
+  if (!["UNPUBLISHED", "LIVE_NOW", "SCHEDULED_UNPUBLISHED", "SCHEDULED_LIVE", "SCHEDULED_CANCELED"].includes(status)) {
+    return invalidParameterError(
+      c,
+      "status must be UNPUBLISHED, LIVE_NOW, SCHEDULED_UNPUBLISHED, SCHEDULED_LIVE, or SCHEDULED_CANCELED.",
+    );
+  }
+  const title = typeof params.title === "string" ? params.title : "";
+  const description = typeof params.description === "string" ? params.description : "";
+  const videoId = nextFacebookId(ctx.store, "video");
+  const secureStreamUrl = `rtmps://live-api-s.facebook.com:443/rtmp/${videoId}`;
+  const video = insertVideoRecord(ctx, {
+    videoId,
+    ownerType: "page",
+    ownerId: page.page_id,
+    authorType: "page",
+    authorId: page.page_id,
+    authorName: page.name,
+    source: secureStreamUrl,
+    title,
+    description,
+    kind: "live",
+    liveStatus: status,
+    secureStreamUrl,
+  });
+  const updated = getFacebookStore(ctx.store).videos.findOneBy("video_id", video.video_id)!;
+  const post = attachVideoPost(ctx, updated, {
+    message: description || title,
+    published: true,
+    clientId: auth.clientId,
+    statusType: "added_live_video",
+  });
+  emitFeedWebhook(ctx, page, {
+    ...postWebhookValue(ctx, page, post, "add", "video"),
+    video_id: updated.video_id,
+  });
+  return c.json({
+    id: updated.video_id,
+    stream_url: updated.secure_stream_url,
+    secure_stream_url: updated.secure_stream_url,
+    stream_secondary_urls: [],
+    secure_stream_secondary_urls: [],
+    dash_ingest_url: null,
+    dash_ingest_secondary_urls: [],
+    embed_html: updated.embed_html,
+  });
+}
+
+const FACEBOOK_AB_TEST_GOALS = new Set([
+  "AVG_TIME_WATCHED",
+  "COMMENTS",
+  "IMPRESSIONS",
+  "IMPRESSIONS_UNIQUE",
+  "LINK_CLICKS",
+  "REACTIONS",
+  "REELS_PLAYS",
+  "SHARES",
+  "VIDEO_VIEWS_60S",
+]);
+
+function createAbTest(
+  c: Context<AppEnv>,
+  ctx: FacebookApiContext,
+  page: FacebookPage,
+  params: Record<string, unknown>,
+): Response {
+  const auth = requirePageContentAuth(c, ctx, page);
+  if (auth instanceof Response) return auth;
+  for (const scope of [
+    "pages_read_engagement",
+    "pages_read_user_content",
+    "pages_manage_engagement",
+    "pages_show_list",
+  ]) {
+    if (!auth.scopes.includes(scope)) return permissionError(c, scope);
+  }
+  const name = typeof params.name === "string" ? params.name.trim() : "";
+  const description = typeof params.description === "string" ? params.description.trim() : "";
+  const optimizationGoal = typeof params.optimization_goal === "string" ? params.optimization_goal : "";
+  const controlVideoId = typeof params.control_video_id === "string" ? params.control_video_id : "";
+  const experimentInput = arrayParam(params.experiment_video_ids);
+  if (!name) return invalidParameterError(c, "name is required.");
+  if (!description) return invalidParameterError(c, "description is required.");
+  if (!FACEBOOK_AB_TEST_GOALS.has(optimizationGoal)) {
+    return invalidParameterError(c, `optimization_goal must be one of: ${[...FACEBOOK_AB_TEST_GOALS].join(", ")}`);
+  }
+  if (!controlVideoId) return invalidParameterError(c, "control_video_id is required.");
+  if (
+    !experimentInput ||
+    experimentInput.length < 2 ||
+    experimentInput.length > 4 ||
+    experimentInput.some((id) => typeof id !== "string" || !id)
+  ) {
+    return invalidParameterError(c, "experiment_video_ids must contain two to four video IDs.");
+  }
+  const experimentVideoIds = [...new Set(experimentInput as string[])];
+  if (experimentVideoIds.length !== experimentInput.length) {
+    return invalidParameterError(c, "experiment_video_ids cannot contain duplicate video IDs.");
+  }
+  if (!experimentVideoIds.includes(controlVideoId)) {
+    return invalidParameterError(c, "control_video_id must be included in experiment_video_ids.");
+  }
+  let duration: number | null = null;
+  if (params.duration !== undefined) {
+    const parsedDuration = parseInteger(params.duration, Number.NaN);
+    if (!Number.isInteger(parsedDuration) || parsedDuration < 1800 || parsedDuration > 604800) {
+      return invalidParameterError(c, "duration must be between 1800 and 604800 seconds.");
+    }
+    duration = parsedDuration;
+  }
+  let scheduledTimestamp: number | null = null;
+  if (params.scheduled_experiment_timestamp !== undefined) {
+    const parsedTimestamp = parseInteger(params.scheduled_experiment_timestamp, Number.NaN);
+    if (!Number.isInteger(parsedTimestamp)) {
+      return invalidParameterError(c, "scheduled_experiment_timestamp must be a UNIX timestamp.");
+    }
+    scheduledTimestamp = parsedTimestamp;
+  }
+  const fs = getFacebookStore(ctx.store);
+  const videos = experimentVideoIds.map((id) => fs.videos.findOneBy("video_id", id));
+  if (
+    videos.some(
+      (video) =>
+        !video ||
+        video.deleted ||
+        video.owner_type !== "page" ||
+        video.owner_id !== page.page_id ||
+        video.status.video_status !== "ready" ||
+        (video.post_id ? fs.posts.findOneBy("post_id", video.post_id)?.is_published : false),
+    )
+  ) {
+    return invalidParameterError(c, "Experiment videos must be unpublished videos owned by the Page.");
+  }
+  if (fs.abTests.all().some((test) => test.experiment_video_ids.some((id) => experimentVideoIds.includes(id)))) {
+    return invalidParameterError(c, "A video cannot be used in multiple A/B tests.");
+  }
+  const created = facebookTimestamp();
+  const abTest = fs.abTests.insert({
+    ab_test_id: nextFacebookId(ctx.store, "ab_test"),
+    page_id: page.page_id,
+    name,
+    description,
+    control_video_id: controlVideoId,
+    experiment_video_ids: experimentVideoIds,
+    optimization_goal: optimizationGoal,
+    duration,
+    publish_status: "CREATED",
+    scheduled_experiment_timestamp: scheduledTimestamp,
+    created_time: created,
+    updated_time: created,
+  });
+  return c.json({ id: abTest.ab_test_id });
+}
+
+function createPhotoStory(
+  c: Context<AppEnv>,
+  ctx: FacebookApiContext,
+  page: FacebookPage,
+  params: Record<string, unknown>,
+): Response {
+  const auth = requirePageContentAuth(c, ctx, page);
+  if (auth instanceof Response) return auth;
+  const photoId = typeof params.photo_id === "string" ? params.photo_id : "";
+  const fs = getFacebookStore(ctx.store);
+  const photo = fs.photos.findOneBy("photo_id", photoId);
+  if (!photo || photo.deleted || photo.post_id || photo.owner_type !== "page" || photo.owner_id !== page.page_id) {
+    return invalidParameterError(c, "photo_id must reference an unpublished photo owned by the Page.");
+  }
+  let post = photo.post_id ? fs.posts.findOneBy("post_id", photo.post_id) : undefined;
+  if (!post) {
+    post = createPostRecord(ctx, {
+      ownerType: "page",
+      ownerId: page.page_id,
+      authorType: "page",
+      authorId: page.page_id,
+      authorName: page.name,
+      objectId: photo.photo_id,
+      objectType: "photo",
+      statusType: "added_story",
+      fullPicture: photo.images[0]?.source ?? null,
+      clientId: auth.clientId,
+    });
+    fs.photos.update(photo.id, { post_id: post.post_id });
+  }
+  if (!fs.stories.findOneBy("media_id", photo.photo_id)) {
+    createStoryRecord(ctx, { page, mediaId: photo.photo_id, mediaType: "photo", postId: post.post_id });
+  }
+  return c.json({ success: true, post_id: post.post_id });
+}
+
+function graphVersionForUpload(c: Context<AppEnv>): string {
+  return c.req.path.match(/\/(v\d+\.\d+)\//)?.[1] ?? "v25.0";
+}
+
+function createVideoUpload(
+  c: Context<AppEnv>,
+  ctx: FacebookApiContext,
+  page: FacebookPage,
+  params: Record<string, unknown>,
+  kind: "reel" | "story",
+): Response {
+  const auth = requirePageContentAuth(c, ctx, page);
+  if (auth instanceof Response) return auth;
+  const phase = typeof params.upload_phase === "string" ? params.upload_phase.toLowerCase() : "";
+  const fs = getFacebookStore(ctx.store);
+  if (phase === "start") {
+    const version = graphVersionForUpload(c);
+    const video = insertVideoRecord(ctx, {
+      ownerType: "page",
+      ownerId: page.page_id,
+      authorType: "page",
+      authorId: page.page_id,
+      authorName: page.name,
+      source: `https://rupload.facebook.com/video-upload/${version}/pending`,
+      kind,
+      status: initialFacebookVideoStatus(),
+    });
+    return c.json({
+      video_id: video.video_id,
+      upload_url: `https://rupload.facebook.com/video-upload/${version}/${video.video_id}`,
+    });
+  }
+  if (phase !== "finish") return invalidParameterError(c, "upload_phase must be start or finish.");
+  const videoId = typeof params.video_id === "string" ? params.video_id : "";
+  const video = fs.videos.findOneBy("video_id", videoId);
+  if (
+    !video ||
+    video.deleted ||
+    video.owner_type !== "page" ||
+    video.owner_id !== page.page_id ||
+    video.video_kind !== kind
+  ) {
+    return invalidParameterError(c, "video_id does not reference an upload owned by the Page.");
+  }
+  const videoState = String(params.video_state ?? "PUBLISHED").toUpperCase();
+  if (kind === "reel" && !["PUBLISHED", "DRAFT", "SCHEDULED"].includes(videoState)) {
+    return invalidParameterError(c, "video_state must be PUBLISHED, DRAFT, or SCHEDULED.");
+  }
+  let scheduledPublishTime: number | null = null;
+  if (kind === "reel" && videoState === "SCHEDULED") {
+    const now = Date.now();
+    const scheduled = parseScheduledPublishTime(params.scheduled_publish_time, now);
+    if (params.scheduled_publish_time === undefined || scheduled === undefined) {
+      return invalidParameterError(c, "scheduled_publish_time is required when video_state is SCHEDULED.");
+    }
+    const delay = scheduled * 1000 - now;
+    if (delay < 10 * 60 * 1000 || delay > 30 * 24 * 60 * 60 * 1000) {
+      return invalidParameterError(
+        c,
+        "The publish date must be between 10 minutes and 30 days from the time of the API request.",
+      );
+    }
+    scheduledPublishTime = scheduled;
+  }
+  if (video.status.uploading_phase.status !== "complete") {
+    return invalidParameterError(c, "The video upload must complete before the finish phase.");
+  }
+  const published = kind === "story" || videoState === "PUBLISHED";
+  const description = typeof params.description === "string" ? params.description : video.description;
+  fs.videos.update(video.id, {
+    description,
+    status: readyFacebookVideoStatus(),
+    updated_time: facebookTimestamp(),
+  });
+  const updated = fs.videos.findOneBy("video_id", videoId)!;
+  let post = updated.post_id ? fs.posts.findOneBy("post_id", updated.post_id) : undefined;
+  if (!post) {
+    post = attachVideoPost(ctx, updated, {
+      message: description,
+      published,
+      scheduledPublishTime,
+      clientId: auth.clientId,
+      statusType: kind === "story" ? "added_story" : "added_video",
+    });
+  } else {
+    fs.posts.update(post.id, {
+      is_published: published,
+      scheduled_publish_time: scheduledPublishTime,
+      updated_time: facebookTimestamp(),
+    });
+    post = fs.posts.findOneBy("post_id", post.post_id)!;
+  }
+  if (kind === "story") {
+    if (!fs.stories.findOneBy("media_id", updated.video_id)) {
+      createStoryRecord(ctx, { page, mediaId: updated.video_id, mediaType: "video", postId: post.post_id });
+    }
+    return c.json({ success: true, post_id: post.post_id });
+  }
+  emitFeedWebhook(ctx, page, {
+    ...postWebhookValue(ctx, page, post, "add", "video"),
+    video_id: updated.video_id,
+  });
+  return c.json({ success: true, post_id: post.post_id });
+}
+
+async function uploadVideoFile(c: Context<AppEnv>, ctx: FacebookApiContext): Promise<Response> {
+  const authResult = requireFacebookAuth(c, ctx.store, "pages_manage_posts");
+  if (authResult instanceof Response) return authResult;
+  const videoId = c.req.param("videoId")!;
+  const fs = getFacebookStore(ctx.store);
+  const video = fs.videos.findOneBy("video_id", videoId);
+  if (!video || video.deleted || !["reel", "story"].includes(video.video_kind)) return notFoundError(c);
+  if (video.owner_type === "page") {
+    const page = fs.pages.findOneBy("page_id", video.owner_id);
+    if (page) {
+      const taskError = requirePageTask(c, page, authResult.auth.user, ["CREATE_CONTENT", "MANAGE"]);
+      if (taskError) return taskError;
+    }
+  }
+  const fileUrl = c.req.header("file_url") ?? c.req.header("File-Url");
+  let source: string;
+  if (fileUrl) {
+    if (!isHttpUrl(fileUrl)) return invalidParameterError(c, "file_url must be a valid HTTP or HTTPS video URL.");
+    source = fileUrl;
+  } else {
+    const fileSize = parseInteger(c.req.header("file_size"), Number.NaN);
+    const offset = parseInteger(c.req.header("offset"), Number.NaN);
+    const body = Buffer.from(await c.req.arrayBuffer());
+    if (
+      !Number.isInteger(fileSize) ||
+      fileSize <= 0 ||
+      !Number.isInteger(offset) ||
+      offset !== 0 ||
+      !body.length ||
+      body.length !== fileSize
+    ) {
+      return invalidParameterError(
+        c,
+        "Uploads require either a valid file_url header or binary video bytes with offset 0 and file_size.",
+      );
+    }
+    source = `https://rupload.facebook.com/video-upload/blob/${video.video_id}`;
+  }
+  fs.videos.update(video.id, {
+    source,
+    embed_html: `<iframe src="https://www.facebook.com/plugins/video.php?href=${encodeURIComponent(source)}" width="1280" height="720"></iframe>`,
+    status: uploadedFacebookVideoStatus(),
+    updated_time: facebookTimestamp(),
+  });
+  return c.json({ success: true });
+}
+
+function serializeAbTest(abTest: FacebookAbTest): Record<string, unknown> {
+  return {
+    id: abTest.ab_test_id,
+    name: abTest.name,
+    description: abTest.description,
+    control_video_id: abTest.control_video_id,
+    experiment_video_ids: abTest.experiment_video_ids,
+    optimization_goal: abTest.optimization_goal,
+    duration: abTest.duration,
+    publish_status: abTest.publish_status,
+    scheduled_experiment_timestamp: abTest.scheduled_experiment_timestamp,
+    created_time: abTest.created_time,
+    creation_time: abTest.created_time,
+    updated_time: abTest.updated_time,
+  };
 }
 
 function pageInsights(c: Context<AppEnv>, page: FacebookPage, metricInput: string | undefined): Response {
@@ -1145,26 +1738,84 @@ function pageInsights(c: Context<AppEnv>, page: FacebookPage, metricInput: strin
   return c.json({ data });
 }
 
-function postInsights(c: Context<AppEnv>, post: FacebookPost, metricInput: string | undefined): Response {
+function postInsights(
+  c: Context<AppEnv>,
+  ctx: FacebookApiContext,
+  post: FacebookPost,
+  metricInput: string | undefined,
+): Response {
   const validMetrics = new Set([
     "post_impressions",
     "post_impressions_unique",
+    "post_impressions_paid",
+    "post_impressions_organic",
+    "post_impressions_viral",
+    "post_engaged_users",
+    "post_negative_feedback",
     "post_clicks",
+    "post_clicks_by_type",
+    "post_media_view",
+    "post_total_media_view_unique",
+    "post_video_views",
+    "post_comments",
+    "post_comments_and_shares",
+    "post_reactions_by_type_total",
     "post_reactions_like_total",
     "post_reactions_love_total",
     "post_reactions_wow_total",
+    "post_reactions_haha_total",
+    "post_reactions_sorry_total",
+    "post_reactions_anger_total",
     "post_reactions_total",
   ]);
   const metrics = splitCommaList(metricInput ?? "post_impressions");
   const invalid = metrics.find((metric) => !validMetrics.has(metric));
   if (invalid) return invalidParameterError(c, `metric must be one of: ${[...validMetrics].join(", ")}`);
-  const values: Record<string, number> = {
+  const fs = getFacebookStore(ctx.store);
+  const likes = Math.max(
+    post.reactions_total,
+    fs.likes.findBy("object_id", post.post_id).filter((like) => like.object_type === "post").length,
+  );
+  const comments = fs.comments
+    .findBy("object_id", post.post_id)
+    .filter((comment) => comment.object_type === "post" && !comment.deleted).length;
+  const socialActions = comments + post.shares_count;
+  const video = post.object_type === "video" ? fs.videos.findOneBy("video_id", post.object_id ?? "") : undefined;
+  const uniqueViews = Math.max(0, Math.floor(post.impressions * 0.8));
+  const values: Record<string, unknown> = {
+    post_media_view: post.impressions,
+    post_total_media_view_unique: uniqueViews,
+    post_video_views: video?.view_count ?? 0,
     post_impressions: post.impressions,
-    post_impressions_unique: Math.max(0, Math.floor(post.impressions * 0.8)),
+    post_impressions_unique: uniqueViews,
+    post_impressions_paid: 0,
+    post_impressions_organic: post.impressions,
+    post_impressions_viral: 0,
+    post_engaged_users: likes + comments + post.shares_count + post.clicks,
+    post_negative_feedback: 0,
     post_clicks: post.clicks,
-    post_reactions_like_total: post.reactions_total,
+    post_clicks_by_type: {
+      link_clicks: post.link ? post.clicks : 0,
+      other_clicks: post.link ? 0 : post.clicks,
+      photo_view: 0,
+      video_play: 0,
+    },
+    post_comments: comments,
+    post_comments_and_shares: socialActions,
+    post_reactions_by_type_total: {
+      like: likes,
+      love: 0,
+      wow: 0,
+      haha: 0,
+      sorry: 0,
+      anger: 0,
+    },
+    post_reactions_like_total: likes,
     post_reactions_love_total: 0,
     post_reactions_wow_total: 0,
+    post_reactions_haha_total: 0,
+    post_reactions_sorry_total: 0,
+    post_reactions_anger_total: 0,
     post_reactions_total: post.reactions_total,
   };
   return c.json({
@@ -1175,6 +1826,55 @@ function postInsights(c: Context<AppEnv>, post: FacebookPost, metricInput: strin
       title: `Lifetime ${metric.replace(/^post_|_/g, " ").trim()}`,
       description: `Lifetime: Deterministic local ${metric} metric.`,
       id: `${post.post_id}/insights/${metric}/lifetime`,
+    })),
+  });
+}
+
+function videoInsights(
+  c: Context<AppEnv>,
+  ctx: FacebookApiContext,
+  video: FacebookVideo,
+  metricInput: string | undefined,
+): Response {
+  const validMetrics = new Set([
+    "blue_reels_play_count",
+    "post_video_social_actions",
+    "total_video_views",
+    "total_video_views_unique",
+    "total_video_complete_views",
+    "total_video_10s_views",
+    "total_video_avg_time_watched",
+    "total_video_view_total_time",
+  ]);
+  const metrics = splitCommaList(metricInput ?? "total_video_views");
+  const invalid = metrics.find((metric) => !validMetrics.has(metric));
+  if (invalid) return invalidParameterError(c, `metric must be one of: ${[...validMetrics].join(", ")}`);
+  const period = c.req.query("period") ?? "lifetime";
+  if (period !== "lifetime") return invalidParameterError(c, "Only lifetime video insights are supported.");
+  const fs = getFacebookStore(ctx.store);
+  const comments = fs.comments
+    .findBy("object_id", video.video_id)
+    .filter((comment) => comment.object_type === "video" && !comment.deleted).length;
+  const views = video.view_count;
+  const socialActions = comments + video.share_count;
+  const values: Record<string, number> = {
+    blue_reels_play_count: views,
+    post_video_social_actions: socialActions,
+    total_video_views: views,
+    total_video_views_unique: Math.max(0, Math.floor(views * 0.85)),
+    total_video_complete_views: Math.max(0, Math.floor(views * 0.4)),
+    total_video_10s_views: Math.max(0, Math.floor(views * 0.6)),
+    total_video_avg_time_watched: views ? Math.max(1, Math.floor((video.length ?? 30) * 0.5)) : 0,
+    total_video_view_total_time: views * Math.max(1, Math.floor((video.length ?? 30) * 0.5)),
+  };
+  return c.json({
+    data: metrics.map((metric) => ({
+      name: metric,
+      period: "lifetime",
+      values: [{ value: values[metric] }],
+      title: `Lifetime ${metric.replace(/_/g, " ")}`,
+      description: `Lifetime: Deterministic local ${metric} metric.`,
+      id: `${video.video_id}/video_insights/${metric}/lifetime`,
     })),
   });
 }
@@ -1304,7 +2004,16 @@ async function objectGet(c: Context<AppEnv>, ctx: FacebookApiContext): Promise<R
   if (resolved.kind === "video") {
     const invalid = requireKnownFields(c, fields, VIDEO_FIELDS);
     if (invalid) return invalid;
-    return c.json(serializeFacebookVideo(resolved.video, fields));
+    if (resolved.video.video_kind === "live" && !auth.scopes.includes("publish_video")) {
+      return permissionError(c, "publish_video");
+    }
+    return c.json(serializeFacebookVideo(resolved.video, fields, ctx.store));
+  }
+  if (resolved.kind === "ab_test") {
+    const invalid = requireKnownFields(c, fields, AB_TEST_FIELDS);
+    if (invalid) return invalid;
+    const full = serializeAbTest(resolved.abTest);
+    return c.json(selectObjectFields(full, fields));
   }
   if (resolved.kind === "album") {
     const invalid = requireKnownFields(c, fields, ALBUM_FIELDS);
@@ -1518,6 +2227,19 @@ async function objectPost(c: Context<AppEnv>, ctx: FacebookApiContext): Promise<
     } else if (!authResult.auth.user || authResult.auth.user.facebook_id !== resolved.video.owner_id) {
       return permissionError(c, "user_videos");
     }
+    if (params.end_live_video !== undefined) {
+      if (invalidBooleanValue(params.end_live_video))
+        return invalidParameterError(c, "end_live_video must be a boolean.");
+      if (!parseBoolean(params.end_live_video)) return invalidParameterError(c, "end_live_video must be true.");
+      if (resolved.video.video_kind !== "live")
+        return invalidParameterError(c, "end_live_video requires a live video.");
+      if (!authResult.auth.scopes.includes("publish_video")) return permissionError(c, "publish_video");
+      getFacebookStore(ctx.store).videos.update(resolved.video.id, {
+        live_status: "VOD",
+        updated_time: facebookTimestamp(),
+      });
+      return c.json({ id: resolved.video.video_id });
+    }
     const updates: Partial<FacebookVideo> = { updated_time: facebookTimestamp() };
     if (typeof params.description === "string") updates.description = params.description;
     if (typeof params.name === "string") updates.name = params.name;
@@ -1678,7 +2400,10 @@ async function edgeGet(c: Context<AppEnv>, ctx: FacebookApiContext): Promise<Res
       if (page instanceof Response) return page;
       const invalid = requireKnownFields(c, fields, VIDEO_FIELDS);
       if (invalid) return invalid;
-      return c.json({ data: page.data.map((video) => serializeFacebookVideo(video, fields)), paging: page.paging });
+      return c.json({
+        data: page.data.map((video) => serializeFacebookVideo(video, fields, ctx.store)),
+        paging: page.paging,
+      });
     }
     if (edge === "albums") {
       const scoped = authenticate(c, ctx, "user_photos");
@@ -1732,7 +2457,52 @@ async function edgeGet(c: Context<AppEnv>, ctx: FacebookApiContext): Promise<Res
       if (page instanceof Response) return page;
       const invalid = requireKnownFields(c, fields, VIDEO_FIELDS);
       if (invalid) return invalid;
-      return c.json({ data: page.data.map((video) => serializeFacebookVideo(video, fields)), paging: page.paging });
+      return c.json({
+        data: page.data.map((video) => serializeFacebookVideo(video, fields, ctx.store)),
+        paging: page.paging,
+      });
+    }
+    if (edge === "video_reels") {
+      const scoped = authenticate(c, ctx, "pages_read_engagement");
+      if (scoped instanceof Response) return scoped;
+      const videos = fs.videos
+        .findBy("owner_id", pageObject.page_id)
+        .filter((video) => !video.deleted && video.video_kind === "reel");
+      const page = paginatedOrError(c, videos, 25, 100);
+      if (page instanceof Response) return page;
+      const invalid = requireKnownFields(c, fields, VIDEO_FIELDS);
+      if (invalid) return invalid;
+      return c.json({
+        data: page.data.map((video) => serializeFacebookVideo(video, fields, ctx.store)),
+        paging: page.paging,
+      });
+    }
+    if (edge === "stories") {
+      const scoped = authenticate(c, ctx, "pages_read_engagement");
+      if (scoped instanceof Response) return scoped;
+      const rows = fs.stories
+        .findBy("page_id", pageObject.page_id)
+        .sort((a, b) => timeMs(b.created_time) - timeMs(a.created_time))
+        .map((story) => ({
+          media_id: story.media_id,
+          post_id: story.post_id,
+          status: story.status,
+          url: story.url,
+        }));
+      const page = paginatedOrError(c, rows, 25, 100);
+      if (page instanceof Response) return page;
+      return c.json({ data: page.data, paging: page.paging });
+    }
+    if (edge === "ab_tests") {
+      const scoped = authenticate(c, ctx, "pages_read_engagement");
+      if (scoped instanceof Response) return scoped;
+      const rows = fs.abTests
+        .findBy("page_id", pageObject.page_id)
+        .sort((a, b) => timeMs(b.created_time) - timeMs(a.created_time))
+        .map((test) => serializeAbTest(test));
+      const page = paginatedOrError(c, rows, 25, 100);
+      if (page instanceof Response) return page;
+      return c.json({ data: page.data, paging: page.paging });
     }
     if (edge === "albums") {
       const scoped = authenticate(c, ctx, "pages_read_engagement");
@@ -1832,6 +2602,20 @@ async function edgeGet(c: Context<AppEnv>, ctx: FacebookApiContext): Promise<Res
     return c.json({ data: page.data.map((photo) => serializeFacebookPhoto(photo, fields)), paging: page.paging });
   }
 
+  if (resolved.kind === "video" && edge === "video_insights") {
+    const scoped = authenticate(c, ctx, "read_insights");
+    if (scoped instanceof Response) return scoped;
+    if (!scoped.scopes.includes("pages_manage_engagement")) return permissionError(c, "pages_manage_engagement");
+    if (resolved.video.owner_type === "page") {
+      const page = fs.pages.findOneBy("page_id", resolved.video.owner_id);
+      if (page) {
+        const taskError = requirePageTask(c, page, scoped.user, ["ANALYZE"]);
+        if (taskError) return taskError;
+      }
+    }
+    return videoInsights(c, ctx, resolved.video, c.req.query("metric"));
+  }
+
   if ((resolved.kind === "post" || resolved.kind === "photo" || resolved.kind === "video") && edge === "insights") {
     const scoped = authenticate(c, ctx, "read_insights");
     if (scoped instanceof Response) return scoped;
@@ -1842,7 +2626,14 @@ async function edgeGet(c: Context<AppEnv>, ctx: FacebookApiContext): Promise<Res
           ? fs.posts.findOneBy("post_id", resolved.photo.post_id ?? "")
           : fs.posts.findOneBy("post_id", resolved.video.post_id ?? "");
     if (!post) return notFoundError(c, "No post is attached to this object.");
-    return postInsights(c, post, c.req.query("metric"));
+    if (post.owner_type === "page") {
+      const page = fs.pages.findOneBy("page_id", post.owner_id);
+      if (page) {
+        const taskError = requirePageTask(c, page, scoped.user, ["ANALYZE"]);
+        if (taskError) return taskError;
+      }
+    }
+    return postInsights(c, ctx, post, c.req.query("metric"));
   }
 
   if (resolved.kind === "instagram_business" && edge === "insights") {
@@ -2088,6 +2879,13 @@ async function edgePost(c: Context<AppEnv>, ctx: FacebookApiContext): Promise<Re
   if ((resolved.kind === "page" || resolved.kind === "user") && edge === "videos") {
     return createVideo(c, ctx, resolved as ResolvedObject & { kind: "user" | "page" }, params);
   }
+  if (resolved.kind === "page" && edge === "live_videos") return createLiveVideo(c, ctx, resolved.page, params);
+  if (resolved.kind === "page" && edge === "ab_tests") return createAbTest(c, ctx, resolved.page, params);
+  if (resolved.kind === "page" && edge === "photo_stories") return createPhotoStory(c, ctx, resolved.page, params);
+  if (resolved.kind === "page" && edge === "video_stories")
+    return createVideoUpload(c, ctx, resolved.page, params, "story");
+  if (resolved.kind === "page" && edge === "video_reels")
+    return createVideoUpload(c, ctx, resolved.page, params, "reel");
 
   if (resolved.kind === "page" && edge === "settings") {
     const auth = authenticate(c, ctx, "pages_manage_metadata");
@@ -2190,8 +2988,25 @@ async function metricGet(c: Context<AppEnv>, ctx: FacebookApiContext): Promise<R
   if (!resolved) return notFoundError(c);
   const scoped = authenticate(c, ctx, "read_insights");
   if (scoped instanceof Response) return scoped;
+  const fs = getFacebookStore(ctx.store);
+  const insightPage =
+    resolved.kind === "page"
+      ? resolved.page
+      : resolved.kind === "post" && resolved.post.owner_type === "page"
+        ? fs.pages.findOneBy("page_id", resolved.post.owner_id)
+        : resolved.kind === "video" && resolved.video.owner_type === "page"
+          ? fs.pages.findOneBy("page_id", resolved.video.owner_id)
+          : undefined;
+  if (insightPage) {
+    const taskError = requirePageTask(c, insightPage, scoped.user, ["ANALYZE"]);
+    if (taskError) return taskError;
+  }
+  if (resolved.kind === "video" && !scoped.scopes.includes("pages_manage_engagement")) {
+    return permissionError(c, "pages_manage_engagement");
+  }
   if (resolved.kind === "page") return pageInsights(c, resolved.page, metric);
-  if (resolved.kind === "post") return postInsights(c, resolved.post, metric);
+  if (resolved.kind === "post") return postInsights(c, ctx, resolved.post, metric);
+  if (resolved.kind === "video") return videoInsights(c, ctx, resolved.video, metric);
   return invalidParameterError(c, "Insights are not supported for this object.");
 }
 
@@ -2224,6 +3039,7 @@ async function search(c: Context<AppEnv>, ctx: FacebookApiContext): Promise<Resp
 export function apiRoutes(ctx: FacebookApiContext): void {
   route(ctx, "GET", "/cdn/picture/:id", () => picturePngResponse());
   route(ctx, "GET", "/search", (c) => search(c, ctx));
+  ctx.app.post("/video-upload/:version/:videoId", (c) => uploadVideoFile(c, ctx));
   route(ctx, "GET", "/:objectId/insights/:metric", (c) => metricGet(c, ctx));
   route(ctx, "GET", "/:objectId", (c) => objectGet(c, ctx));
   route(ctx, "POST", "/:objectId", (c) => objectPost(c, ctx));

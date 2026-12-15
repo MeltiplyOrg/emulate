@@ -94,11 +94,21 @@ function workerControlsPage(): Promise<void> {
   return workerReady;
 }
 
+const providerOrigins = new Set([
+  "https://graph.facebook.com",
+  "https://rupload.facebook.com",
+  "https://www.googleapis.com",
+  "https://youtube.googleapis.com",
+  "https://youtubeanalytics.googleapis.com",
+  "https://oauth2.googleapis.com",
+]);
+
 function emulatorUrl(mount: string, path: string): string {
   if (/^https?:\/\//i.test(path)) {
     const url = new URL(path);
     if (url.origin === window.location.origin && (url.pathname === mount || url.pathname.startsWith(`${mount}/`)))
       return `${url.pathname}${url.search}`;
+    if (providerOrigins.has(url.origin)) return `${mount}${url.pathname}${url.search}`;
   }
   return mount + path;
 }
