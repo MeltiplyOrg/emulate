@@ -178,13 +178,21 @@ export function EmulatorConsole({
     setNotice("");
   }
 
-  function reset() {
+  async function reset() {
     latestRequest.current += 1;
-    resetEmulator(name);
-    setValues(initial);
+    const request = latestRequest.current;
     setOutcome(null);
     setPhase("idle");
-    setNotice("Emulator reset to its seed data.");
+    setNotice("Resetting the emulator...");
+    try {
+      await resetEmulator(name);
+      if (request !== latestRequest.current) return;
+      setValues(initial);
+      setNotice("Emulator reset to its seed data.");
+    } catch (error) {
+      if (request !== latestRequest.current) return;
+      setNotice(error instanceof Error ? error.message : "The emulator could not be reset.");
+    }
   }
 
   async function send(event: FormEvent<HTMLFormElement>) {

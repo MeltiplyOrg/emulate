@@ -181,7 +181,7 @@ export function PasskeysFlow() {
 
   function reset() {
     void run(async () => {
-      resetEmulator("webauthn");
+      await resetEmulator("webauthn");
       const emulator = await getEmulator("webauthn");
       setCredentials(await listCredentials(emulator));
       setNotice("Cleared every stored passkey.");
