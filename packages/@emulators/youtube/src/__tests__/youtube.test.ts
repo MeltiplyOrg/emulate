@@ -550,6 +550,14 @@ describe("YouTube channels and videos", () => {
     expect(video.status.containsSyntheticMedia).toBe(false);
     expect(video.paidProductPlacementDetails.hasPaidProductPlacement).toBe(true);
 
+    const repeatedWholeFile = await server.app.request(uploadUrl!, {
+      method: "PUT",
+      headers: { "Content-Type": "video/mp4" },
+      body: Buffer.alloc(11),
+    });
+    expect(repeatedWholeFile.status).toBe(201);
+    expect((await json(repeatedWholeFile)).id).toBe(video.id);
+
     const cleared = await api(server, `/youtube/v3/videos?part=status,paidProductPlacementDetails`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
