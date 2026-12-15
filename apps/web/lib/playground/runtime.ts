@@ -70,6 +70,29 @@ async function workerAnswers(): Promise<boolean> {
   }
 }
 
+function readSessionStorage(key: string): string | null {
+  try {
+    return window.sessionStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function writeSessionStorage(key: string, value: string): boolean {
+  try {
+    window.sessionStorage.setItem(key, value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function removeSessionStorage(key: string): void {
+  try {
+    window.sessionStorage.removeItem(key);
+  } catch {}
+}
+
 function startWorkerKeepAlive(): void {
   if (workerKeepAlive !== undefined) return;
   workerKeepAlive = window.setInterval(() => {
@@ -107,9 +130,12 @@ function workerControlsPage(): Promise<void> {
       registration.active?.postMessage(CLAIM_MESSAGE);
       if (registration.active?.state === "activated" && !navigator.serviceWorker.controller) {
         claimAttempts += 1;
-        const lastReload = Number(sessionStorage.getItem(reloadKey) ?? "0");
-        if (claimAttempts === 5 && Date.now() - lastReload > 60000) {
-          sessionStorage.setItem(reloadKey, String(Date.now()));
+        const lastReload = Number(readSessionStorage(reloadKey) ?? "0");
+        if (
+          claimAttempts === 5 &&
+          Date.now() - lastReload > 60000 &&
+          writeSessionStorage(reloadKey, String(Date.now()))
+        ) {
           window.location.reload();
         }
       } else {
@@ -121,7 +147,7 @@ function workerControlsPage(): Promise<void> {
       }
       await new Promise((resolve) => setTimeout(resolve, 200));
     }
-    sessionStorage.removeItem(reloadKey);
+    removeSessionStorage(reloadKey);
     startWorkerKeepAlive();
   })();
   workerReady.catch(() => {
