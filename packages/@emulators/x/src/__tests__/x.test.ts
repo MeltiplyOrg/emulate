@@ -270,6 +270,14 @@ describe("X posts", () => {
       public_metrics: { like_count: 0, retweet_count: 0, reply_count: 0 },
     });
     expect(body.includes.users[0].username).toBe("testuser");
+    const legacyHistory = (await (
+      await json(`/2/tweets/${created.data.id}?tweet.fields=edit_history_tweet_ids`)
+    ).json()) as any;
+    expect(legacyHistory.data.edit_history_tweet_ids).toEqual([created.data.id]);
+    const modernHistory = (await (
+      await json(`/2/tweets/${created.data.id}?post.fields=edit_history_post_ids`)
+    ).json()) as any;
+    expect(modernHistory.data.edit_history_post_ids).toEqual([created.data.id]);
 
     const edited = await json(`/2/tweets/${created.data.id}`, { text: "edited hello" }, "PUT");
     expect(edited.status).toBe(200);
@@ -278,6 +286,13 @@ describe("X posts", () => {
     const controls = (await (await json(`/2/tweets/${editedBody.data.id}?tweet.fields=edit_controls`)).json()) as any;
     expect(controls.data.edit_controls.edits_remaining).toBe(4);
     expect(controls.data.edit_controls.is_edit_eligible).toBe(true);
+    const historyIncludes = (await (
+      await json(
+        `/2/tweets/${editedBody.data.id}?expansions=edit_history_tweet_ids&tweet.fields=edit_history_tweet_ids`,
+      )
+    ).json()) as any;
+    expect(historyIncludes.includes.tweets).toHaveLength(1);
+    expect(historyIncludes.includes.tweets[0]).toMatchObject({ id: created.data.id, text: "hello world" });
     const deleted = await json(`/2/tweets/${editedBody.data.id}`, undefined, "DELETE");
     expect(deleted.status).toBe(200);
     expect((await json(`/2/tweets/${editedBody.data.id}`)).status).toBe(404);

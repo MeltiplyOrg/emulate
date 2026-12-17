@@ -226,6 +226,7 @@ export function postToApi(post: XPost, fields: Set<string> = new Set()): Record<
   include("source", post.source);
   include("lang", post.lang);
   include("edit_history_post_ids", post.edit_history_post_ids);
+  include("edit_history_tweet_ids", post.edit_history_post_ids);
   include("public_metrics", {
     retweet_count: post.retweet_count,
     reply_count: post.reply_count,
@@ -323,10 +324,11 @@ export function includesForPosts(
   const includeUsers = expansions.has("author_id") || expansions.has("referenced_tweets.id.author_id");
   const includeMedia = expansions.has("attachments.media_keys");
   const includePolls = expansions.has("attachments.poll_ids");
-  const includeReferencedPosts = expansions.has("referenced_tweets.id");
+  const includeReferencedPosts = expansions.has("referenced_tweets.id") || expansions.has("referenced_posts");
+  const includeEditHistory = expansions.has("edit_history_tweet_ids") || expansions.has("edit_history_post_ids");
   const users = new Map<string, XUser>();
   const mediaKeys = new Set<string>();
-  const referencedPosts = new Map<string, XPost>();
+  const includedPosts = new Map<string, XPost>();
   const polls: XPost["poll"][] = [];
   for (const post of posts) {
     if (includeUsers) {
@@ -338,10 +340,17 @@ export function includesForPosts(
     for (const reference of post.referenced_posts) {
       const referenced = postById(store, reference.id);
       if (!referenced || referenced.deleted) continue;
-      if (includeReferencedPosts) referencedPosts.set(referenced.x_id, referenced);
+      if (includeReferencedPosts) includedPosts.set(referenced.x_id, referenced);
       if (includeUsers) {
         const referencedAuthor = userByAnyId(store, referenced.author_id);
         if (referencedAuthor) users.set(referencedAuthor.x_id, referencedAuthor);
+      }
+    }
+    if (includeEditHistory) {
+      for (const historyId of post.edit_history_post_ids) {
+        if (historyId === post.x_id) continue;
+        const version = postById(store, historyId);
+        if (version && !version.deleted) includedPosts.set(version.x_id, version);
       }
     }
   }
@@ -366,8 +375,8 @@ export function includesForPosts(
       voting_status: poll!.voting_status,
     }));
   }
-  if (includeReferencedPosts && referencedPosts.size > 0) {
-    const payload = [...referencedPosts.values()].map((post) => postToApi(post, postFields));
+  if ((includeReferencedPosts || includeEditHistory) && includedPosts.size > 0) {
+    const payload = [...includedPosts.values()].map((post) => postToApi(post, postFields));
     out.tweets = payload;
     out.posts = payload;
   }
