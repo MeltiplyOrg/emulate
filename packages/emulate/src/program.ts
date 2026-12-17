@@ -178,6 +178,17 @@ Shopify Storefront API coverage:
   Use 'npx emulate --service shopify --portless' for https://shopify.emulate.localhost with SDKs that require HTTPS.
   Docs: https://emulate.dev/docs/shopify
 
+X API coverage:
+  Serves X API v2 publishing and social management routes plus legacy v1.1 compatibility endpoints.
+  OAuth 2.0 supports authorization codes with PKCE, refresh rotation, revocation, and OAuth1 token exchange.
+  OAuth 1.0a supports request tokens, authorization, access tokens, and signed user-context API requests.
+  Posts include create, edit chains, delete, hide, lookup, search, counts, timelines, mentions, likes, reposts, bookmarks, drafts, and articles.
+  Media supports v2 simple upload, multipart INIT/APPEND/FINALIZE/STATUS commands, endpoint-style chunks, metadata, and legacy v1.1 upload.
+  Users, relationships, lists, direct messages, usage, and legacy statuses, favorites, retweets, friendships, and timelines are supported.
+  Seeded credentials are x_consumer_key/x_consumer_secret, x_access_token/x_access_token_secret, and bearer token x_test_token.
+  Use 'npx emulate --service x --portless' for SDKs that require HTTPS, or configure a client base URL when supported.
+  Docs: https://emulate.dev/docs/x
+
 Microsoft OAuth coverage:
   Refresh tokens are bound to the issuing client and require its client_id and client_secret, or client_secret_basic.
   Legacy refresh records without a stored client binding remain supported.

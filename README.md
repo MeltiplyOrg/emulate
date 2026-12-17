@@ -37,6 +37,7 @@ All services listen on IPv4 loopback (`127.0.0.1`) by default. No config file ne
 - **Expo** on `http://localhost:4015`
 - **WebAuthn** on `http://localhost:4016`
 - **Shopify** on `http://localhost:4017`
+- **X** on `http://localhost:4018`
 
 Stripe webhooks configured with a secret include a `Stripe-Signature` header signed over the timestamp and raw request body.
 
@@ -54,6 +55,8 @@ The AI service answers OpenAI Responses, Chat Completions, Anthropic Messages, a
 - The Vercel AI Gateway provider for every modality, and Chat Completions image output (`message.images`) as AI Gateway and OpenRouter return it
 
 The WebAuthn service is a standalone reference relying party for passkey registration and sign-in. It stores passkeys in memory, verifies real ES256 and RS256 assertions, and leaves sessions and tokens to your app. `@emulators/webauthn` also exports a virtual authenticator, so tests drive the full flow without a browser or hardware key.
+
+The X service emulates the X API v2 publishing and social management surface plus legacy v1.1 compatibility endpoints. It supports OAuth 2.0 with PKCE, OAuth 1.0a, posts and edit chains, media upload state, users, relationships, social actions, lists, direct messages, articles, and X-shaped problem responses.
 
 ## Custom emulators
 
@@ -270,7 +273,7 @@ afterAll(() => Promise.all([github.close(), vercel.close()]))
 
 | Option | Default | Description |
 |--------|---------|-------------|
-| `service` | *(required)* | Service name: `'vercel'`, `'github'`, `'google'`, `'slack'`, `'apple'`, `'microsoft'`, `'okta'`, `'aws'`, `'resend'`, `'stripe'`, `'mongoatlas'`, `'clerk'`, `'linear'`, `'twilio'`, `'ai'`, or `'webauthn'` |
+| `service` | *(required)* | Service name: `'vercel'`, `'github'`, `'google'`, `'slack'`, `'apple'`, `'microsoft'`, `'okta'`, `'aws'`, `'resend'`, `'stripe'`, `'mongoatlas'`, `'clerk'`, `'linear'`, `'twilio'`, `'ai'`, `'webauthn'`, `'shopify'`, or `'x'` |
 | `port` | `4000` | Port for the HTTP server |
 | `hostname` | `127.0.0.1` | Listening address for built-in and custom emulators |
 | `seed` | none | Inline seed data (same shape as YAML config) |
@@ -710,6 +713,28 @@ ai:
 
 webauthn:
   rp_id: localhost
+
+x:
+  users:
+    - username: testuser
+      name: Test User
+      verified: true
+  oauth_clients:
+    - client_id: x_example_client_id
+      client_secret: x_example_client_secret
+      redirect_uris:
+        - http://localhost:3000/api/auth/callback/x
+  oauth1_credentials:
+    - consumer_key: x_consumer_key
+      consumer_secret: x_consumer_secret
+      access_token: x_access_token
+      access_token_secret: x_access_token_secret
+      user: testuser
+  tokens:
+    - token: x_test_token
+      refresh_token: x_test_refresh_token
+      user: testuser
+      scopes: [tweet.read, tweet.write, users.read, media.write, offline.access]
 ```
 
 GitHub organization `members` are optional. Each entry references a seeded user by `login`; `role` defaults to `member`, while `admin` creates an organization administrator. Unknown users are ignored. Seeded memberships use the synthetic `members` team and grant private organization repository access.
@@ -1625,6 +1650,35 @@ Official clients built on `@shopify/graphql-client` (`@shopify/storefront-api-cl
 
 Supports tokenless requests, public tokens (`X-Shopify-Storefront-Access-Token`), and private delegate tokens (`Shopify-Storefront-Private-Token` plus optional `Shopify-Storefront-Buyer-IP`). Default mode accepts tokenless requests and any non-empty token while rejecting known seeded tokens sent in the wrong header (for example, a private token in the public header). Set `shopify.strict_tokens: true`, `shopify.strict_scopes: true`, or `shopify.strict_coverage: true` in seed config for strict validation. With `strict_scopes`, tokenless requests and unknown tokens carry no scopes instead of inheriting every scope. Default seeded tokens are `shptka_emulate_public` and `shptka_emulate_private`.
 
+## X API
+
+Stateful X API v2 and legacy v1.1 compatibility emulation for publishing and social management workloads. Supports OAuth 2.0 with PKCE, OAuth 1.0a, token refresh and exchange, posts, edit history, search, timelines, users, follows, likes, reposts, bookmarks, media uploads, lists, direct messages, articles, usage, legacy statuses, and legacy media.
+
+### Start
+
+```bash
+# X only (defaults to http://localhost:4000)
+npx emulate --service x
+
+# Serve over HTTPS at https://x.emulate.localhost for SDKs that require TLS
+npx emulate --service x --portless
+```
+
+When all services are started together, X listens on `http://localhost:4018`.
+
+### Endpoints and authentication
+
+- `POST /2/tweets` creates posts with status `201`, including replies, quotes, media attachments, polls, and reply settings
+- `GET /2/tweets/:id`, `PUT /2/tweets/:id`, and `DELETE /2/tweets/:id` read, edit, and delete posts
+- `GET /2/tweets/search/recent` and `/2/tweets/search/all` return X-shaped search responses with pagination
+- `GET /2/users/me` returns the authenticated user; user lookup, search, follow, block, and mute routes are supported
+- `POST /2/media/upload` supports simple multipart upload and multipart `INIT`, `APPEND`, `FINALIZE`, and `STATUS` commands
+- `POST /2/media/upload/initialize`, `/append`, and `/finalize` support endpoint-style chunked upload
+- `POST /oauth/request_token` and `/oauth/access_token` implement OAuth 1.0a; `/2/oauth2/token` implements OAuth 2.0 authorization code, refresh token, and OAuth1 token exchange grants
+- Legacy `/1.1/statuses/update.json`, `/1.1/statuses/update_with_media.json`, timelines, credentials, favorites, retweets, friendships, and media upload routes support older social managers
+
+Default credentials are `x_consumer_key` / `x_consumer_secret`, `x_access_token` / `x_access_token_secret`, bearer token `x_test_token`, and refresh token `x_test_refresh_token`. Duplicate post text is rejected. Edits create new post IDs, enforce the 30 minute and five edit limits, and deleting any edit deletes the chain. See the [X docs](https://emulate.dev/docs/x) for seed config, field handling, media behavior, and limits.
+
 ## Apple Sign In
 
 Sign in with Apple emulation with authorization code flow, PKCE support, RS256 ID tokens, and OIDC discovery.
@@ -2015,6 +2069,7 @@ packages/
     twilio/         # Twilio Messaging, Verify, Voice, webhooks
     ai/             # OpenAI Responses, Chat Completions, and Anthropic Messages
     webauthn/       # WebAuthn relying party and virtual authenticator
+    x/              # X API v2 and legacy v1.1 compatibility service
     apple/          # Apple Sign In / OIDC
     microsoft/      # Microsoft Entra ID OAuth 2.0 / OIDC + Graph /me
     aws/            # AWS S3, SQS, IAM, STS

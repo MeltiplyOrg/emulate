@@ -44,6 +44,7 @@ const SERVICE_NAME_LIST = [
   "expo",
   "webauthn",
   "shopify",
+  "x",
 ] as const;
 export type ServiceName = (typeof SERVICE_NAME_LIST)[number];
 export const SERVICE_NAMES: readonly ServiceName[] = SERVICE_NAME_LIST;
@@ -762,6 +763,55 @@ export const SERVICE_REGISTRY: Record<ServiceName, ServiceEntry> = {
         ],
         discounts: [{ code: "SAVE10", kind: "PERCENTAGE", value: 10 }],
         storefront_tokens: [{ token: "shptka_emulate_public", kind: "sf_public" }],
+      },
+    },
+  },
+  x: {
+    label: "X API v2 and legacy compatibility emulator",
+    endpoints:
+      "OAuth 2.0 PKCE, OAuth 1.0a, token exchange and revocation, posts, edit history, search, timelines, users, follows, likes, reposts, bookmarks, media uploads, media metadata, lists, direct messages, articles, usage, legacy v1.1 statuses and media",
+    async load() {
+      const mod = await import("@emulators/x");
+      return { plugin: mod.xPlugin, seedFromConfig: mod.seedFromConfig };
+    },
+    defaultFallback(cfg) {
+      const firstUsername = (cfg?.users as Array<{ username?: string }> | undefined)?.[0]?.username ?? "testuser";
+      return { login: firstUsername, id: 1, scopes: ["tweet.read", "tweet.write", "users.read", "media.write"] };
+    },
+    initConfig: {
+      x: {
+        users: [
+          {
+            username: "testuser",
+            name: "Test User",
+            description: "Local X emulator user",
+            verified: true,
+          },
+        ],
+        oauth_clients: [
+          {
+            client_id: "x_example_client_id",
+            client_secret: "x_example_client_secret",
+            name: "Example X App",
+            redirect_uris: ["http://localhost:3000/api/auth/callback/x"],
+          },
+        ],
+        oauth1_credentials: [
+          {
+            consumer_key: "x_consumer_key",
+            consumer_secret: "x_consumer_secret",
+            access_token: "x_access_token",
+            access_token_secret: "x_access_token_secret",
+            user: "testuser",
+          },
+        ],
+        tokens: [
+          {
+            token: "x_test_token",
+            user: "testuser",
+            scopes: ["tweet.read", "tweet.write", "users.read", "media.write", "offline.access"],
+          },
+        ],
       },
     },
   },

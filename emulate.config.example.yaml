@@ -462,3 +462,26 @@ shopify:
   storefront_tokens:
     - token: shptka_emulate_public
       kind: sf_public
+
+x:
+  users:
+    - username: testuser
+      name: Test User
+      description: Local X emulator user
+      verified: true
+  oauth_clients:
+    - client_id: x_example_client_id
+      client_secret: x_example_client_secret
+      name: Example X App
+      redirect_uris:
+        - http://localhost:3000/api/auth/callback/x
+  oauth1_credentials:
+    - consumer_key: x_consumer_key
+      consumer_secret: x_consumer_secret
+      access_token: x_access_token
+      access_token_secret: x_access_token_secret
+      user: testuser
+  tokens:
+    - token: x_test_token
+      user: testuser
+      scopes: [tweet.read, tweet.write, users.read, media.write, offline.access]

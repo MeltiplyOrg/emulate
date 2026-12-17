@@ -41,6 +41,7 @@ export const docsSections: NavSection[] = [
       { name: "Expo Push", href: "/docs/expo" },
       { name: "WebAuthn", href: "/docs/webauthn" },
       { name: "Shopify Storefront API", label: "Shopify", href: "/docs/shopify" },
+      { name: "X API", label: "X", href: "/docs/x" },
     ],
   },
   {

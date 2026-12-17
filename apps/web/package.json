@@ -37,6 +37,7 @@
     "@emulators/twilio": "workspace:*",
     "@emulators/vercel": "workspace:*",
     "@emulators/webauthn": "workspace:*",
+    "@emulators/x": "workspace:*",
     "@noble/hashes": "^2.4.0",
     "@upstash/ratelimit": "^2.0.8",
     "@upstash/redis": "^1.37.0",
