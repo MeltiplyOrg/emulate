@@ -329,6 +329,47 @@ function searchPosts(store: Store, query: string): XPost[] {
   });
 }
 
+const ARTICLE_BLOCK_TYPES = new Set([
+  "unstyled",
+  "header-one",
+  "header-two",
+  "unordered-list-item",
+  "ordered-list-item",
+  "blockquote",
+  "atomic",
+]);
+
+function articleContentState(input: unknown): { text: string; mediaIds: string[] } | null {
+  if (!input || typeof input !== "object" || Array.isArray(input)) return null;
+  const content = input as { blocks?: unknown; entities?: unknown };
+  if (!Array.isArray(content.blocks) || content.blocks.length === 0 || !Array.isArray(content.entities)) return null;
+  const texts: string[] = [];
+  for (const blockInput of content.blocks) {
+    if (!blockInput || typeof blockInput !== "object" || Array.isArray(blockInput)) return null;
+    const block = blockInput as { text?: unknown; type?: unknown };
+    if (typeof block.text !== "string" || typeof block.type !== "string" || !ARTICLE_BLOCK_TYPES.has(block.type)) {
+      return null;
+    }
+    texts.push(block.text);
+  }
+  const mediaIds = new Set<string>();
+  for (const entityInput of content.entities) {
+    if (!entityInput || typeof entityInput !== "object") continue;
+    const entity = entityInput as { value?: unknown };
+    if (!entity.value || typeof entity.value !== "object") continue;
+    const value = entity.value as { type?: unknown; data?: unknown };
+    if (value.type !== "image" || !value.data || typeof value.data !== "object") continue;
+    const mediaItems = (value.data as { media_items?: unknown }).media_items;
+    if (!Array.isArray(mediaItems)) continue;
+    for (const item of mediaItems) {
+      if (item && typeof item === "object" && typeof (item as { media_id?: unknown }).media_id === "string") {
+        mediaIds.add((item as { media_id: string }).media_id);
+      }
+    }
+  }
+  return { text: texts.join("\n\n"), mediaIds: [...mediaIds] };
+}
+
 export function postsRoutes(ctx: RouteContext): void {
   const { app, store, tokenMap } = ctx;
   const xs = getXStore(store);
@@ -728,16 +769,40 @@ export function postsRoutes(ctx: RouteContext): void {
     const auth = requireXAuth(c, store, tokenMap);
     if (auth instanceof Response) return auth;
     const body = await c.req.json().catch(() => ({}));
-    const text = typeof body.text === "string" ? body.text : typeof body.body === "string" ? body.body : "";
-    if (!text) return invalidRequest(c, "The `text` field is required.", { parameter: "text" });
+    if (typeof body.title !== "string" || body.title.trim() === "") {
+      return invalidRequest(c, "The `title` field is required.", { parameter: "title" });
+    }
+    const contentState = articleContentState(body.content_state);
+    const fallbackText = typeof body.text === "string" ? body.text : typeof body.body === "string" ? body.body : "";
+    if (!contentState && !fallbackText) {
+      return invalidRequest(c, "The `content_state` field is required.", { parameter: "content_state" });
+    }
+    const text = contentState?.text ?? fallbackText;
+    const mediaIds = [
+      ...new Set([
+        ...(Array.isArray(body.media_ids) ? body.media_ids.map(String) : []),
+        ...(contentState?.mediaIds ?? []),
+      ]),
+    ];
+    const coverMediaId =
+      typeof body.cover_media?.media_id === "string"
+        ? body.cover_media.media_id
+        : typeof body.cover_media_id === "string"
+          ? body.cover_media_id
+          : null;
+    for (const mediaId of [...mediaIds, ...(coverMediaId ? [coverMediaId] : [])]) {
+      if (!xs.media.findOneBy("media_id", mediaId)) {
+        return invalidRequest(c, "The referenced media does not exist.", { parameter: "media_id" });
+      }
+    }
     const id = nextXId(store);
     const article = xs.articles.insert({
       article_id: id,
       author_id: auth.user.x_id,
-      title: typeof body.title === "string" ? body.title : "",
+      title: body.title,
       text,
-      cover_media_id: typeof body.cover_media_id === "string" ? body.cover_media_id : null,
-      media_ids: Array.isArray(body.media_ids) ? body.media_ids.map(String) : [],
+      cover_media_id: coverMediaId,
+      media_ids: mediaIds,
       published_post_id: null,
       status: "draft",
     });

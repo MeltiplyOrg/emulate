@@ -103,7 +103,7 @@ describe("X users and authentication", () => {
   });
 
   it("completes OAuth2 authorization code flow with PKCE and rotates refresh tokens", async () => {
-    const { form } = fixture();
+    const { form, json } = fixture();
     const verifier = "correct-horse-battery-staple";
     const challenge = Buffer.from(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier))).toString(
       "base64url",
@@ -175,6 +175,25 @@ describe("X users and authentication", () => {
       refresh_token: issued.refresh_token,
     });
     expect(oldRefresh.status).toBe(400);
+
+    const jsonCallback = await form("/i/oauth2/authorize/callback", {
+      user_id: "2244994945",
+      redirect_uri: "http://client.example/callback",
+      scope: "tweet.read users.read",
+      client_id: "client",
+      code_challenge: challenge,
+      code_challenge_method: "S256",
+    });
+    const jsonCode = new URL(jsonCallback.headers.get("Location")!).searchParams.get("code")!;
+    const jsonExchange = await json("/2/oauth2/token", {
+      grant_type: "authorization_code",
+      client_id: "client",
+      client_secret: "secret",
+      redirect_uri: "http://client.example/callback",
+      code: jsonCode,
+      code_verifier: verifier,
+    });
+    expect(jsonExchange.status).toBe(200);
   });
 
   it("rejects a mismatched OAuth2 redirect URI at the token exchange", async () => {
@@ -404,12 +423,30 @@ describe("X posts", () => {
     const draftId = ((await draft.json()) as any).data.id;
     expect((await json(`/2/posts/drafts/${draftId}`, undefined, "DELETE")).status).toBe(200);
 
-    const article = await json("/2/articles/draft", { title: "Long form", text: "A long article body" });
+    const article = await json("/2/articles/draft", {
+      title: "Long form",
+      content_state: {
+        blocks: [
+          { key: "title", text: "Long form", type: "header-one" },
+          {
+            key: "body",
+            text: "A long article body",
+            type: "unstyled",
+            inline_style_ranges: [{ offset: 0, length: 6, style: "bold" }],
+            entity_ranges: [],
+          },
+        ],
+        entities: [],
+      },
+    });
     expect(article.status).toBe(201);
     const articleBody = (await article.json()) as any;
     const published = await json(`/2/articles/${articleBody.data.id}/publish`, {});
     expect(published.status).toBe(200);
     expect(((await published.json()) as any).data.post_id).toEqual(expect.any(String));
+
+    const legacyShape = await json("/2/articles/draft", { title: "Legacy shape", text: "A compatibility body" });
+    expect(legacyShape.status).toBe(201);
   });
 });
 
@@ -460,6 +497,39 @@ describe("X media", () => {
     await new Promise((resolve) => setTimeout(resolve, 1100));
     const status = await json(`/2/media/upload?command=STATUS&media_id=${mediaId}`);
     expect(((await status.json()) as any).data.processing_info.state).toBe("succeeded");
+  });
+
+  it("preserves endpoint-style multipart bytes when twitter-api-v2 omits a filename", async () => {
+    const { request, json } = fixture();
+    const binary = Buffer.from([0x21, 0xff, 0x00, 0xfa, 0x42]);
+    const init = await json("/2/media/upload/initialize", {
+      media_type: "image/png",
+      total_bytes: binary.length,
+      media_category: "tweet_image",
+    });
+    expect(init.status).toBe(200);
+    const mediaId = ((await init.json()) as any).data.id;
+
+    const boundary = "--------------------------012345678901234567890123";
+    const body = Buffer.concat([
+      Buffer.from(
+        `--${boundary}\r\nContent-Disposition: form-data; name="segment_index"\r\n\r\n0\r\n` +
+          `--${boundary}\r\nContent-Disposition: form-data; name="media"\r\nContent-Type: application/octet-stream\r\n\r\n`,
+      ),
+      binary,
+      Buffer.from(`\r\n--${boundary}--\r\n`),
+    ]);
+    const append = await request(`/2/media/upload/${mediaId}/append`, {
+      method: "POST",
+      headers: { "Content-Type": `multipart/form-data; boundary=${boundary}` },
+      body,
+    });
+    expect(append.status).toBe(200);
+
+    const finalize = await json(`/2/media/upload/${mediaId}/finalize`, {});
+    expect(finalize.status).toBe(200);
+    const media = await request(`/x-media/${mediaId}`);
+    expect(Buffer.from(await media.arrayBuffer())).toEqual(binary);
   });
 
   it("supports the legacy v1.1 simple media upload shape", async () => {
