@@ -224,7 +224,18 @@ export function oauthRoutes(ctx: RouteContext): void {
   authorize("/oauth2/authorize");
 
   app.post("/2/oauth2/token", async (c) => {
-    const form = Object.fromEntries(new URLSearchParams(await c.req.text()));
+    const rawBody = await c.req.text();
+    let form: Record<string, string>;
+    if ((c.req.header("Content-Type") ?? "").includes("application/json")) {
+      try {
+        const parsed = JSON.parse(rawBody || "{}") as Record<string, unknown>;
+        form = Object.fromEntries(Object.entries(parsed ?? {}).map(([key, value]) => [key, String(value)]));
+      } catch {
+        return c.json({ error: "invalid_request", error_description: "The request body must be valid JSON." }, 400);
+      }
+    } else {
+      form = Object.fromEntries(new URLSearchParams(rawBody));
+    }
     const basic = parseBasic(c.req.header("Authorization"));
     const clientId = basic?.clientId ?? form.client_id ?? "";
     const clientSecret = basic?.clientSecret ?? form.client_secret;
