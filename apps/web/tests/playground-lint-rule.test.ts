@@ -35,12 +35,8 @@ function runFixture(mode: "missing" | "imported-only" | "wired") {
     writeFile(root, "apps/web/lib/playground/services/vercel.ts", "export const vercel = {};\n");
     writeFile(
       root,
-      "apps/web/lib/playground/sw/worker.ts",
-      [
-        'import * as vercel from "@emulators/vercel";',
-        ...(hasDep ? ['import * as demo from "@emulators/demo";'] : []),
-        `const emulators = { vercel${registered ? ", demo" : ""} };`,
-      ].join("\n") + "\n",
+      "apps/web/lib/playground/emulator-names.json",
+      JSON.stringify(["vercel", ...(registered ? ["demo"] : [])]),
     );
     writeFile(
       root,
@@ -87,15 +83,15 @@ test("reports a registry service that is missing playground files", () => {
   assert.match(messages[0], /"demo"/);
   assert.match(messages[0], /apps\/web\/lib\/playground\/services\/demo\.ts/);
   assert.match(messages[0], /apps\/web\/package\.json/);
-  assert.match(messages[0], /apps\/web\/lib\/playground\/sw\/worker\.ts/);
+  assert.match(messages[0], /apps\/web\/lib\/playground\/emulator-names\.json/);
   assert.match(messages[0], /apps\/web\/lib\/playground\/services\/index\.ts/);
 });
 
-test("reports a service that is imported but omitted from emulators or consoleServices", () => {
+test("reports a service that is omitted from emulator-names.json or consoleServices", () => {
   const { status, messages } = runFixture("imported-only");
   assert.notEqual(status, 0);
   assert.equal(messages.length, 1);
-  assert.match(messages[0], /apps\/web\/lib\/playground\/sw\/worker\.ts/);
+  assert.match(messages[0], /apps\/web\/lib\/playground\/emulator-names\.json/);
   assert.match(messages[0], /apps\/web\/lib\/playground\/services\/index\.ts/);
 });
 

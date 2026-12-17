@@ -19,6 +19,8 @@
 
 # production
 /build
+/.playground-build
+/public/playground/modules/
 
 # misc
 .DS_Store
