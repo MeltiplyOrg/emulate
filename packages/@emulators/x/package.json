@@ -8,7 +8,9 @@
   "types": "./dist/index.d.ts",
   "files": [
     "dist",
-    "fonts"
+    "fonts",
+    "LICENSE",
+    "THIRD_PARTY_NOTICES.md"
   ],
   "scripts": {
     "build": "tsup --clean",
