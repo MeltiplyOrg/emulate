@@ -1,4 +1,7 @@
 import { createGeistdocs } from "@vercel/geistdocs/next";
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 const withMDX = createGeistdocs();
 
@@ -29,7 +32,11 @@ const resolveAlias = Object.fromEntries(
 );
 const processPolyfill = { browser: "next/dist/compiled/process" };
 Object.assign(resolveAlias, { process: processPolyfill, "node:process": processPolyfill });
-const playgroundBuild = process.env.VERCEL_GIT_COMMIT_SHA ?? Date.now().toString(36);
+const configDir = dirname(fileURLToPath(import.meta.url));
+const playgroundBuildFile = join(configDir, ".playground-build");
+const playgroundBuild =
+  process.env.VERCEL_GIT_COMMIT_SHA ??
+  (existsSync(playgroundBuildFile) ? readFileSync(playgroundBuildFile, "utf8").trim() : Date.now().toString(36));
 
 const oldDocsSlugs = [
   "programmatic-api",

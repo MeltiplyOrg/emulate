@@ -48,6 +48,7 @@ let workerReady: Promise<void> | undefined;
 
 const START_FAILED = "The playground could not start its emulators. Reload the page.";
 const START_TIMEOUT_MS = 15000;
+const KEEPALIVE_MS = 20000;
 const BUILD = process.env.NEXT_PUBLIC_PLAYGROUND_BUILD ?? "";
 
 /** True when the worker that answers emulator URLs for this page was built with it. False while no worker, or an older one, answers. */
@@ -72,7 +73,10 @@ function workerControlsPage(): Promise<void> {
     if (!("serviceWorker" in navigator)) {
       throw new Error("The playground needs service workers, and this browser has them turned off.");
     }
-    const registration = await navigator.serviceWorker.register(new URL("./sw/worker.ts", import.meta.url), {
+    const workerUrl = new URL("./sw/worker.ts", import.meta.url);
+    // Fetching first lets a dev server finish compiling the worker before Chromium starts its short registration budget.
+    await fetch(workerUrl, { cache: "no-store", signal: AbortSignal.timeout(START_TIMEOUT_MS) }).catch(() => undefined);
+    const registration = await navigator.serviceWorker.register(workerUrl, {
       scope: "/",
       updateViaCache: "none",
     });
@@ -87,6 +91,10 @@ function workerControlsPage(): Promise<void> {
       }
       await new Promise((resolve) => setTimeout(resolve, 200));
     }
+    // Small periodic fetches keep Chromium from retiring the worker while its playground page is open.
+    window.setInterval(() => {
+      void fetch(`${EMULATOR_MOUNT}/${PING_SEGMENT}`, { cache: "no-store" }).catch(() => undefined);
+    }, KEEPALIVE_MS);
   })();
   workerReady.catch(() => {
     workerReady = undefined;

@@ -1,4 +1,4 @@
-import "@/lib/emulator-browser/buffer";
+import "../../emulator-browser/buffer";
 import { createAdapterRuntime, type AdapterEmulatorModule, type PersistenceAdapter } from "@emulators/core";
 
 /** Sentinel constructor so CBOR prototype checks succeed in browsers where SharedArrayBuffer is unavailable. */
@@ -11,25 +11,6 @@ class UnavailableSharedArrayBuffer {
 if (typeof globalThis.SharedArrayBuffer === "undefined") {
   Object.assign(globalThis, { SharedArrayBuffer: UnavailableSharedArrayBuffer });
 }
-import * as ai from "@emulators/ai";
-import * as apple from "@emulators/apple";
-import * as aws from "@emulators/aws";
-import * as clerk from "@emulators/clerk";
-import * as expo from "@emulators/expo";
-import * as github from "@emulators/github";
-import * as google from "@emulators/google";
-import * as linear from "@emulators/linear";
-import * as microsoft from "@emulators/microsoft";
-import * as mongoatlas from "@emulators/mongoatlas";
-import * as okta from "@emulators/okta";
-import * as resend from "@emulators/resend";
-import * as shopify from "@emulators/shopify";
-import * as slack from "@emulators/slack";
-import * as stripe from "@emulators/stripe";
-import * as twilio from "@emulators/twilio";
-import * as vercel from "@emulators/vercel";
-import * as webauthn from "@emulators/webauthn";
-import * as x from "@emulators/x";
 import {
   BUILD_HEADER,
   CLAIM_MESSAGE,
@@ -39,10 +20,12 @@ import {
   RESET_SEGMENT,
 } from "./protocol";
 import { fallbackUsers, seeds } from "../seeds";
+import emulatorNames from "../emulator-names.json";
 
 interface FetchEventLike {
   request: Request;
   respondWith(response: Promise<Response>): void;
+  waitUntil(work: Promise<unknown>): void;
 }
 
 interface WorkerScope {
@@ -56,33 +39,15 @@ interface WorkerScope {
 }
 
 type Runtime = ReturnType<typeof createAdapterRuntime>;
+type ModuleGlobal = { __emulatePlaygroundModules?: Record<string, AdapterEmulatorModule | undefined> };
 
 const worker = self as unknown as WorkerScope;
-const emulators: Record<string, AdapterEmulatorModule> = {
-  ai,
-  apple,
-  aws,
-  clerk,
-  expo,
-  github,
-  google,
-  linear,
-  microsoft,
-  mongoatlas,
-  okta,
-  resend,
-  shopify,
-  slack,
-  stripe,
-  twilio,
-  vercel,
-  webauthn,
-  x,
-};
+const emulatorNameSet = new Set<string>(emulatorNames);
 const DATABASE = "emulate-playground";
 const STORE = "state";
 const BUILD = process.env.NEXT_PUBLIC_PLAYGROUND_BUILD ?? "";
-const runtimes = new Map<string, Runtime>();
+const runtimes = new Map<string, Promise<Runtime>>();
+const moduleLoads = new Map<string, Promise<AdapterEmulatorModule>>();
 const resets = new Map<string, Promise<void>>();
 
 function openDatabase(): Promise<IDBDatabase> {
@@ -127,21 +92,55 @@ function persistenceFor(name: string): PersistenceAdapter {
 }
 
 /**
+ * Loads one emulator's browser bundle on first use. Keeping this entry small limits the work Chromium must finish while
+ * registering the worker, and each emulator pays its own parse cost only when a request reaches it. Chromium does
+ * not allow late `importScripts` or dynamic module imports in a service worker, so the same-origin build artifact is
+ * fetched and evaluated here instead.
+ */
+function loadEmulator(name: string): Promise<AdapterEmulatorModule> {
+  let pending = moduleLoads.get(name);
+  if (!pending) {
+    pending = (async () => {
+      const url = new URL(`/playground/modules/${name}.js`, worker.location.origin);
+      url.searchParams.set("v", BUILD);
+      const response = await fetch(url, { cache: "no-store" });
+      if (!response.ok) throw new Error(`The ${name} emulator module returned ${response.status}.`);
+      const source = await response.text();
+      new Function(`${source}\n//# sourceURL=${url.pathname}`)();
+      const emulator = (globalThis as ModuleGlobal).__emulatePlaygroundModules?.[name];
+      if (!emulator) throw new Error(`The ${name} emulator module did not register itself.`);
+      return emulator;
+    })();
+    pending.catch(() => {
+      if (moduleLoads.get(name) === pending) moduleLoads.delete(name);
+    });
+    moduleLoads.set(name, pending);
+  }
+  return pending;
+}
+
+/**
  * Returns the runtime for one emulator, creating it on first use so a request only pays for the emulator it reaches.
- * To add an emulator, import it above, add it to `emulators`, and give it a seed and a fallback user in `seeds.ts`.
+ * To add an emulator, add it to `emulator-names.json` and give it a seed and a fallback user in `seeds.ts`.
  * The site's own origin is named as the public address, so an emulator that only answers on hosts it trusts answers here.
  */
-function runtimeFor(name: string): Runtime {
+function runtimeFor(name: string): Promise<Runtime> {
   let runtime = runtimes.get(name);
   if (!runtime) {
-    runtime = createAdapterRuntime(
-      {
-        services: { [name]: { emulator: emulators[name], seed: seeds[name], fallbackUser: fallbackUsers[name] } },
-        persistence: persistenceFor(name),
-        publicUrl: worker.location.origin,
-      },
-      (mountPath, service) => `${mountPath}/${service}`,
-    );
+    runtime = (async () => {
+      const emulator = await loadEmulator(name);
+      return createAdapterRuntime(
+        {
+          services: { [name]: { emulator, seed: seeds[name], fallbackUser: fallbackUsers[name] } },
+          persistence: persistenceFor(name),
+          publicUrl: worker.location.origin,
+        },
+        (mountPath, service) => `${mountPath}/${service}`,
+      );
+    })();
+    runtime.catch(() => {
+      if (runtimes.get(name) === runtime) runtimes.delete(name);
+    });
     runtimes.set(name, runtime);
   }
   return runtime;
@@ -162,7 +161,10 @@ async function reset(name: string): Promise<Response> {
     await previous;
     const runtime = runtimes.get(name);
     runtimes.delete(name);
-    await runtime?.close();
+    await runtime?.then(
+      (instance) => instance.close(),
+      () => undefined,
+    );
     await withStore("readwrite", (store) => store.delete(name));
   })();
   resets.set(name, pending);
@@ -215,10 +217,10 @@ async function answer(request: Request, url: URL): Promise<Response> {
   const segments = url.pathname.slice(EMULATOR_MOUNT.length + 1).split("/");
   const [name, target] = segments;
   if (name === PING_SEGMENT) return new Response(null, { status: 204, headers: { [BUILD_HEADER]: BUILD } });
-  if (name === RESET_SEGMENT && request.method === "POST" && Object.hasOwn(emulators, target ?? "")) {
+  if (name === RESET_SEGMENT && request.method === "POST" && emulatorNameSet.has(target ?? "")) {
     return reset(target);
   }
-  if (!Object.hasOwn(emulators, name)) return new Response(`Unknown service: ${name}`, { status: 404 });
+  if (!emulatorNameSet.has(name)) return new Response(`Unknown service: ${name}`, { status: 404 });
 
   const headers = new Headers(request.headers);
   const raw = headers.has(RAW_REDIRECT_HEADER);
@@ -230,7 +232,7 @@ async function answer(request: Request, url: URL): Promise<Response> {
     body: hasBody ? await request.arrayBuffer() : undefined,
   });
   await waitForReset(name);
-  const response = await runtimeFor(name).handle(plain, segments, EMULATOR_MOUNT);
+  const response = await (await runtimeFor(name)).handle(plain, segments, EMULATOR_MOUNT);
   return raw ? describeRedirect(response) : response;
 }
 
@@ -249,5 +251,7 @@ worker.addEventListener("message", (event) => {
 worker.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
   if (url.origin !== worker.location.origin || !url.pathname.startsWith(`${EMULATOR_MOUNT}/`)) return;
-  event.respondWith(answer(event.request, url));
+  const response = answer(event.request, url);
+  event.waitUntil(response);
+  event.respondWith(response);
 });

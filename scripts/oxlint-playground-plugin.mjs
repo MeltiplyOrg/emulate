@@ -68,8 +68,13 @@ const serviceInPlayground = {
     } catch {
       dependencies = {};
     }
-    const workerSource = readText(repoRoot, "apps/web/lib/playground/sw/worker.ts");
-    const emulatorsBody = declarationBody(workerSource, "emulators", "{", "}");
+    let emulatorNames = [];
+    try {
+      const parsed = JSON.parse(readText(repoRoot, "apps/web/lib/playground/emulator-names.json"));
+      if (Array.isArray(parsed)) emulatorNames = parsed;
+    } catch {
+      emulatorNames = [];
+    }
     const indexSource = readText(repoRoot, "apps/web/lib/playground/services/index.ts");
     const consoleServicesBody = declarationBody(indexSource, "consoleServices", "[", "]");
 
@@ -92,8 +97,8 @@ const serviceInPlayground = {
           if (!Object.hasOwn(dependencies, `@emulators/${name}`)) {
             missing.push(`apps/web/package.json (@emulators/${name})`);
           }
-          if (!includesSpecifier(workerSource, `@emulators/${name}`) || !includesName(emulatorsBody, name)) {
-            missing.push(`apps/web/lib/playground/sw/worker.ts`);
+          if (!emulatorNames.includes(name)) {
+            missing.push(`apps/web/lib/playground/emulator-names.json`);
           }
           if (!includesSpecifier(indexSource, `./${name}`) || !includesName(consoleServicesBody, name)) {
             missing.push(`apps/web/lib/playground/services/index.ts`);
