@@ -29,6 +29,7 @@ import * as stripe from "@emulators/stripe";
 import * as twilio from "@emulators/twilio";
 import * as vercel from "@emulators/vercel";
 import * as webauthn from "@emulators/webauthn";
+import * as x from "@emulators/x";
 import {
   BUILD_HEADER,
   CLAIM_MESSAGE,
@@ -76,6 +77,7 @@ const emulators: Record<string, AdapterEmulatorModule> = {
   twilio,
   vercel,
   webauthn,
+  x,
 };
 const DATABASE = "emulate-playground";
 const STORE = "state";

@@ -1,0 +1,142 @@
+---
+title: "X API"
+navTitle: "X"
+---
+
+Stateful X API v2 and legacy v1.1 compatibility emulation. Supports OAuth 2.0 with PKCE, OAuth 1.0a, posts, edit history, media upload, users, relationships, lists, direct messages, articles, usage, and social actions. Includes the legacy posting and media endpoints used by older social media managers.
+
+## Start
+
+```bash
+# X only (starts on http://localhost:4000)
+npx emulate --service x
+
+# HTTPS at https://x.emulate.localhost for clients that require TLS
+npx emulate --service x --portless
+```
+
+When all services are started together, X listens on `http://localhost:4018`.
+
+## URL Mapping
+
+| Real X URL                                         | Emulator URL                            |
+| -------------------------------------------------- | --------------------------------------- |
+| `https://api.x.com/2/...`                          | `$X_EMULATOR_URL/2/...`                 |
+| `https://api.twitter.com/2/...`                    | `$X_EMULATOR_URL/2/...`                 |
+| `https://api.twitter.com/1.1/...`                  | `$X_EMULATOR_URL/1.1/...`               |
+| `https://upload.twitter.com/1.1/media/upload.json` | `$X_EMULATOR_URL/1.1/media/upload.json` |
+| `https://x.com/i/oauth2/authorize`                 | `$X_EMULATOR_URL/i/oauth2/authorize`    |
+| `https://api.x.com/oauth/authorize`                | `$X_EMULATOR_URL/oauth/authorize`       |
+
+Most X SDKs hardcode the production host. For local tests, use `npx emulate --service x --portless` with a proxy or host mapping when the client requires `https://api.x.com`, or route requests through the client's base URL override when one exists. In-process tests can point HTTP clients directly at the emulator URL.
+
+## Authentication
+
+The emulator supports the X user-context authentication modes used by social media clients:
+
+- OAuth 2.0 Authorization Code Flow with PKCE at `/i/oauth2/authorize` and `/oauth2/authorize`
+- OAuth 2.0 token exchange, refresh, and revocation at `/2/oauth2/token` and `/2/oauth2/revoke`
+- OAuth 1.0a request token, authorize, and access token flow under `/oauth`
+- OAuth 1.0a `Authorization: OAuth ...` request signatures for user context API calls
+- Bearer tokens for application and user-context reads in clients that accept a base URL override
+- OAuth 1.0a credential exchange using `urn:ietf:params:oauth:grant-type:token-exchange`
+
+Default credentials:
+
+| Purpose                         | Value                                             |
+| ------------------------------- | ------------------------------------------------- |
+| OAuth 2.0 confidential client   | `x_example_client_id` / `x_example_client_secret` |
+| OAuth 2.0 public client         | `x_public_client_id`                              |
+| OAuth 1.0a consumer credentials | `x_consumer_key` / `x_consumer_secret`            |
+| OAuth 1.0a user credentials     | `x_access_token` / `x_access_token_secret`        |
+| OAuth 2.0 bearer token          | `x_test_token`                                    |
+| OAuth 2.0 refresh token         | `x_test_refresh_token`                            |
+
+Refresh tokens rotate when used. Access tokens expire after 7,200 seconds. The authorization pages render local user pickers instead of requiring a real X account.
+
+## API Coverage
+
+Implemented X API v2 surfaces include:
+
+- Posts: create, read, lookup, edit, delete, hide, search, counts, timelines, mentions, reverse-chronological home timeline, quote posts, drafts
+- Social actions: likes, reposts, bookmarks, liking users, reposted-by users
+- Users: authenticated user, lookup by ID or username, batch lookup, search, followers, following, blocks, mutes
+- Media: v2 simple upload, multipart command upload, initialize, append, finalize, status, metadata and alt text
+- Lists: create, update, delete, lookup, members, member addition and removal, list posts, owned, followed, and pinned lists
+- Direct messages: create conversation messages, participant messages, list events, read events, delete events
+- Articles: draft creation, lookup, publish, delete
+- Usage: post usage and cap reset metadata
+- Legacy v1.1 compatibility: statuses, timelines, credentials, favorites, retweets, friendships, chunked media, and media metadata
+
+Pagination uses X-shaped `meta` objects with `next_token`, `previous_token`, `result_count`, and ID range fields where applicable. `tweet.fields`, `user.fields`, `media.fields`, `expansions`, and list field parameters shape responses. Posts include edit history IDs, references, public metrics, entities, conversation IDs, and media keys. Exact duplicate post text from the same author is rejected with X's duplicate-post error. Edits create new post IDs, preserve the edit chain, enforce the 30 minute and five edit limits, and deleting any version deletes the chain.
+
+## Media Uploads
+
+Both current and legacy upload styles are supported:
+
+```bash
+# Current v2 simple upload, multipart form
+curl -X POST http://localhost:4000/2/media/upload \
+  -H "Authorization: Bearer x_test_token" \
+  -F media=@image.png \
+  -F media_category=tweet_image
+
+# Legacy v1.1 simple upload
+curl -X POST http://localhost:4000/1.1/media/upload.json \
+  -H "Authorization: Bearer x_test_token" \
+  -F media=@image.png
+```
+
+Chunked uploads support both endpoint-style v2 calls and multipart `INIT`, `APPEND`, `FINALIZE`, and `STATUS` command forms. Processing starts as pending and advances to succeeded after the documented status polling interval. `POST /1.1/statuses/update_with_media.json` accepts multipart media directly for older clients.
+
+## Seed Config
+
+```yaml
+x:
+  users:
+    - username: testuser
+      name: Test User
+      description: Local X emulator user
+      verified: true
+    - username: brand
+      name: Brand Account
+      followers_count: 1000
+  oauth_clients:
+    - client_id: x_example_client_id
+      client_secret: x_example_client_secret
+      redirect_uris:
+        - http://localhost:3000/api/auth/callback/x
+  oauth1_credentials:
+    - consumer_key: x_consumer_key
+      consumer_secret: x_consumer_secret
+      access_token: x_access_token
+      access_token_secret: x_access_token_secret
+      user: testuser
+  tokens:
+    - token: x_test_token
+      refresh_token: x_test_refresh_token
+      user: testuser
+      scopes:
+        - tweet.read
+        - tweet.write
+        - users.read
+        - media.write
+        - offline.access
+  posts:
+    - author: brand
+      text: Launch day
+  lists:
+    - owner: brand
+      name: Customers
+      members: [testuser]
+```
+
+Users and token references accept either an X user ID or a username. Without a config file, emulate seeds `testuser`, `dev`, the default OAuth apps and credentials above, and one sample post.
+
+## Inspector
+
+Open `GET /` to inspect users, OAuth clients, OAuth 1.0a credentials, posts, media, lists, direct messages, and the base URL. Reset behavior matches other emulate services.
+
+## Current Limits
+
+Spaces, compliance jobs, webhooks, filtered streams, volume streams, trends ranking, news, communities, ads, enterprise APIs, and rate-limit quota simulation are not implemented. OAuth 1.0a requests authenticate the presented access token and secret pair but do not reverify each HMAC signature, because host-rewritten local requests change the signed base string. Stream placeholder routes return deterministic local responses rather than continuous X traffic. The v2 surface targets social publishing and management workloads; unsupported routes return X-shaped `application/problem+json` errors.

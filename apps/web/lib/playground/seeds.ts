@@ -22,6 +22,7 @@ export const fallbackUsers: Record<string, AuthFallback> = {
   stripe: { login: "sk_test_admin", id: 1, scopes: [] },
   twilio: { login: "AC00000000000000000000000000000000", id: 1, scopes: [] },
   vercel: { login: "admin", id: 1, scopes: [] },
+  x: { login: "testuser", id: 1, scopes: ["tweet.read", "tweet.write", "users.read", "media.write"] },
 };
 
 /** Seed data each emulator starts with, so the request catalogs work on a fresh tab. */

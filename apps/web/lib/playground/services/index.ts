@@ -16,6 +16,7 @@ import { stripe } from "./stripe";
 import { twilio } from "./twilio";
 import { vercel } from "./vercel";
 import { webauthn } from "./webauthn";
+import { x } from "./x";
 import type { ConsoleService } from "./types";
 
 export type { ConsolePreset, ConsoleService, ConsoleVariable, PresetGroup } from "./types";
@@ -40,4 +41,5 @@ export const consoleServices: ConsoleService[] = [
   twilio,
   vercel,
   webauthn,
+  x,
 ];
