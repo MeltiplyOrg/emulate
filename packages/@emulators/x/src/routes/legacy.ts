@@ -154,9 +154,10 @@ function legacyPost(
 }
 
 async function formBody(c: Parameters<Parameters<RouteContext["app"]["post"]>[1]>[0]): Promise<Record<string, string>> {
+  const query = Object.fromEntries(new URL(c.req.url).searchParams.entries());
   const type = c.req.header("Content-Type") ?? "";
-  if (type.includes("application/json")) return await c.req.json().catch(() => ({}));
-  return Object.fromEntries(new URLSearchParams(await c.req.text()));
+  if (type.includes("application/json")) return { ...query, ...(await c.req.json().catch(() => ({}))) };
+  return { ...query, ...Object.fromEntries(new URLSearchParams(await c.req.text())) };
 }
 
 export function legacyRoutes(ctx: RouteContext): void {

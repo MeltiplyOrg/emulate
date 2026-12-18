@@ -383,7 +383,7 @@ export function postsRoutes(ctx: RouteContext): void {
     try {
       const { post } = createPost(store, auth, body as Record<string, unknown>);
       return c.json(
-        { data: { id: post!.x_id, text: post!.text, edit_history_post_ids: post!.edit_history_post_ids }, errors: [] },
+        { data: { id: post!.x_id, text: post!.text, edit_history_post_ids: post!.edit_history_post_ids } },
         201,
       );
     } catch (error) {
@@ -537,7 +537,6 @@ export function postsRoutes(ctx: RouteContext): void {
             tweet_count: count,
           })),
         meta: { total_post_count: posts.length, total_tweet_count: posts.length },
-        errors: [],
       });
     });
   }
@@ -747,7 +746,7 @@ export function postsRoutes(ctx: RouteContext): void {
       return resourceNotFound(c, "post_draft", c.req.param("id"));
     }
     xs.posts.update(draft.id, { deleted: true });
-    return c.json({ data: { deleted: true }, errors: [] });
+    return c.json({ data: { deleted: true } });
   });
 
   app.get("/2/posts/drafts", (c) => {

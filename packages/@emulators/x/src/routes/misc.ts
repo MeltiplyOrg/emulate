@@ -31,7 +31,7 @@ export function miscRoutes(ctx: RouteContext): void {
         },
       ];
     }
-    return c.json({ data, errors: [] });
+    return c.json({ data });
   });
 
   app.get("/2/users/personalized_trends", (c) => {

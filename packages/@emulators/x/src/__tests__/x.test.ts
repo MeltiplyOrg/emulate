@@ -276,6 +276,7 @@ describe("X posts", () => {
     const { json } = fixture();
     const created = await createTweet(json);
     expect(created.data.text).toBe("hello world");
+    expect((created as any).errors).toBeUndefined();
 
     const fetched = await json(
       `/2/tweets/${created.data.id}?tweet.fields=author_id,created_at,public_metrics&expansions=author_id`,
@@ -322,6 +323,8 @@ describe("X posts", () => {
     const { json } = fixture();
     expect((await json("/2/tweets", {})).status).toBe(400);
     expect((await json("/2/tweets", { text: "x".repeat(281) })).status).toBe(400);
+    expect((await json("/2/tweets", { text: "汉".repeat(141) })).status).toBe(400);
+    expect((await json("/2/tweets", { text: `${"\u{1F47E}".repeat(141)}` })).status).toBe(400);
 
     await createTweet(json, "duplicate text");
     const duplicate = await json("/2/tweets", { text: "duplicate text" });
@@ -575,12 +578,21 @@ describe("X social resources", () => {
   });
 
   it("supports legacy post creation, verification, likes, and timelines", async () => {
-    const { form, json } = fixture();
+    const { form, json, request } = fixture();
     const created = await form("/1.1/statuses/update.json", { status: "legacy status" });
     expect(created.status).toBe(201);
     const body = (await created.json()) as any;
     expect(body.id_str).toEqual(expect.any(String));
     expect(body.created_at).toMatch(/\w{3} \w{3} \d{2} \d{2}:\d{2}:\d{2} \+0000 \d{4}/);
+
+    const queryCreated = await request(
+      `/1.1/statuses/update.json?status=${encodeURIComponent("legacy query status")}`,
+      {
+        method: "POST",
+      },
+    );
+    expect(queryCreated.status).toBe(201);
+    expect(((await queryCreated.json()) as any).text).toBe("legacy query status");
 
     const credentials = await json("/1.1/account/verify_credentials.json");
     expect(((await credentials.json()) as any).screen_name).toBe("testuser");
