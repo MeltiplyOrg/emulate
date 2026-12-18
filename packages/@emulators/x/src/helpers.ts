@@ -1,4 +1,5 @@
 import { randomBytes } from "crypto";
+import twitterText from "twitter-text";
 import type { Context, Store, TokenMap } from "@emulators/core";
 import { getXStore } from "./store.js";
 import type { XMedia, XPost, XUser } from "./entities.js";
@@ -406,13 +407,7 @@ export function paginatePosts(c: Context, posts: XPost[]): { items: XPost[]; met
 }
 
 export function tweetLength(text: string): number {
-  let weighted = 0;
-  let remaining = text;
-  const urlPattern = /https?:\/\/[^\s]+/g;
-  const urls = [...text.matchAll(urlPattern)];
-  for (const url of urls) remaining = remaining.replace(url[0], " ".repeat(23));
-  for (const char of Array.from(remaining)) weighted += char.codePointAt(0)! > 0xffff ? 2 : 1;
-  return weighted;
+  return twitterText.parseTweet(text).weightedLength;
 }
 
 export function isMutuallyExclusive(values: unknown[]): boolean {

@@ -222,7 +222,7 @@ export function mediaRoutes(ctx: RouteContext): void {
           finalized: false,
           processing: false,
         });
-        return c.json({ data: mediaUploadData(media, false), errors: [] });
+        return c.json({ data: mediaUploadData(media, false) });
       }
 
       const media = xs.media.findOneBy("media_id", String(form.media_id ?? ""));
@@ -248,10 +248,10 @@ export function mediaRoutes(ctx: RouteContext): void {
             segment_indexes: [...media.segment_indexes, segmentIndex].sort((a, b) => a - b),
           });
         }
-        return c.json({ data: { expires_at: Math.floor(media.expires_at / 1000) }, errors: [] });
+        return c.json({ data: { expires_at: Math.floor(media.expires_at / 1000) } });
       }
       if (command === "FINALIZE") {
-        if (media.finalized) return c.json({ data: mediaUploadData(media), errors: [] });
+        if (media.finalized) return c.json({ data: mediaUploadData(media) });
         if (media.uploaded_bytes < media.total_bytes)
           return invalidRequest(c, "Not all media bytes have been uploaded.");
         const segments = store.getData<Record<string, string>>(`x.media.segments.${media.media_id}`) ?? {};
@@ -267,7 +267,7 @@ export function mediaRoutes(ctx: RouteContext): void {
           processing_started_at: processingRequired ? Date.now() : null,
         });
         const updated = xs.media.get(media.id)!;
-        return c.json({ data: mediaUploadData(updated, processingRequired), errors: [] });
+        return c.json({ data: mediaUploadData(updated, processingRequired) });
       }
       return invalidRequest(c, "Unsupported media upload command.", { parameter: "command" });
     }
@@ -292,7 +292,7 @@ export function mediaRoutes(ctx: RouteContext): void {
       media.additional_owners = form.additional_owners.split(",").filter(Boolean);
       xs.media.update(media.id, { additional_owners: media.additional_owners });
     }
-    return c.json({ data: mediaUploadData(media, false), errors: [] });
+    return c.json({ data: mediaUploadData(media, false) });
   });
 
   app.post("/2/media/upload/initialize", async (c) => {
@@ -316,7 +316,7 @@ export function mediaRoutes(ctx: RouteContext): void {
       finalized: false,
       processing: false,
     });
-    return c.json({ data: mediaUploadData(media, false), errors: [] });
+    return c.json({ data: mediaUploadData(media, false) });
   });
 
   app.post("/2/media/upload/:id/append", async (c) => {
@@ -344,7 +344,7 @@ export function mediaRoutes(ctx: RouteContext): void {
     if (bytes.length > 5 * 1024 * 1024)
       return invalidRequest(c, "A media segment cannot exceed 5 MB.", { parameter: "media" });
     if (media.segment_indexes.includes(segmentIndex)) {
-      return c.json({ data: { expires_at: Math.floor(media.expires_at / 1000) }, errors: [] });
+      return c.json({ data: { expires_at: Math.floor(media.expires_at / 1000) } });
     }
     const segments = store.getData<Record<string, string>>(`x.media.segments.${media.media_id}`) ?? {};
     segments[String(segmentIndex)] = bytes.toString("base64");
@@ -353,7 +353,7 @@ export function mediaRoutes(ctx: RouteContext): void {
       uploaded_bytes: media.uploaded_bytes + bytes.length,
       segment_indexes: [...media.segment_indexes, segmentIndex].sort((a, b) => a - b),
     });
-    return c.json({ data: { expires_at: Math.floor(media.expires_at / 1000) }, errors: [] });
+    return c.json({ data: { expires_at: Math.floor(media.expires_at / 1000) } });
   });
 
   app.post("/2/media/upload/:id/finalize", (c) => {
