@@ -370,6 +370,20 @@
         "Current Limits"
       ]
     },
+    "/docs/x": {
+      "title": "X API | emulate",
+      "description": "Local drop-in replacement services for CI and no-network sandboxes. Fully stateful, production-fidelity API emulation.",
+      "ogImage": "/og/x",
+      "ogTitle": "X API | emulate",
+      "headings": ["Start", "URL Mapping", "Authentication", "API Coverage", "Media Uploads", "Seed Config", "Inspector", "Current Limits"]
+    },
+    "/docs/bluesky": {
+      "title": "Bluesky AT Protocol API | emulate",
+      "description": "Local drop-in replacement services for CI and no-network sandboxes. Fully stateful, production-fidelity API emulation.",
+      "ogImage": "/og/bluesky",
+      "ogTitle": "Bluesky AT Protocol API | emulate",
+      "headings": ["Start", "URL mapping", "Authentication", "Repository and media endpoints", "AppView reads", "Video uploads", "Seed config", "Limits"]
+    },
     "/docs/authentication": {
       "title": "Authentication | emulate",
       "description": "Local drop-in replacement services for CI and no-network sandboxes. Fully stateful, production-fidelity API emulation.",

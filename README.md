@@ -38,6 +38,7 @@ All services listen on IPv4 loopback (`127.0.0.1`) by default. No config file ne
 - **WebAuthn** on `http://localhost:4016`
 - **Shopify** on `http://localhost:4017`
 - **X** on `http://localhost:4018`
+- **Bluesky** on `http://localhost:4019`
 
 Stripe webhooks configured with a secret include a `Stripe-Signature` header signed over the timestamp and raw request body.
 
@@ -57,6 +58,8 @@ The AI service answers OpenAI Responses, Chat Completions, Anthropic Messages, a
 The WebAuthn service is a standalone reference relying party for passkey registration and sign-in. It stores passkeys in memory, verifies real ES256 and RS256 assertions, and leaves sessions and tokens to your app. `@emulators/webauthn` also exports a virtual authenticator, so tests drive the full flow without a browser or hardware key.
 
 The X service emulates the X API v2 publishing and social management surface plus legacy v1.1 compatibility endpoints. It supports OAuth 2.0 with PKCE, OAuth 1.0a, posts and edit chains, media upload state, users, relationships, social actions, lists, direct messages, articles, and X-shaped problem responses.
+
+The Bluesky service emulates AT Protocol app-password sessions, signed token refresh, repository records, blobs, video jobs, and the AppView surface used by social media managers. It supports the official `@atproto/api` client, posts, threads, timelines, profiles, follows, likes, reposts, quotes, search, preferences, notifications, and standard XRPC error envelopes.
 
 ## Custom emulators
 
@@ -273,7 +276,7 @@ afterAll(() => Promise.all([github.close(), vercel.close()]))
 
 | Option | Default | Description |
 |--------|---------|-------------|
-| `service` | *(required)* | Service name: `'vercel'`, `'github'`, `'google'`, `'slack'`, `'apple'`, `'microsoft'`, `'okta'`, `'aws'`, `'resend'`, `'stripe'`, `'mongoatlas'`, `'clerk'`, `'linear'`, `'twilio'`, `'ai'`, `'webauthn'`, `'shopify'`, or `'x'` |
+| `service` | *(required)* | Service name: `'vercel'`, `'github'`, `'google'`, `'slack'`, `'apple'`, `'microsoft'`, `'okta'`, `'aws'`, `'resend'`, `'stripe'`, `'mongoatlas'`, `'clerk'`, `'linear'`, `'twilio'`, `'ai'`, `'webauthn'`, `'shopify'`, `'x'`, or `'bluesky'` |
 | `port` | `4000` | Port for the HTTP server |
 | `hostname` | `127.0.0.1` | Listening address for built-in and custom emulators |
 | `seed` | none | Inline seed data (same shape as YAML config) |
@@ -735,6 +738,26 @@ x:
       refresh_token: x_test_refresh_token
       user: testuser
       scopes: [tweet.read, tweet.write, users.read, media.write, offline.access]
+
+bluesky:
+  users:
+    - handle: testuser.bsky.social
+      display_name: Test User
+      email: testuser@example.com
+      password: bluesky_test_password
+    - handle: dev.bsky.social
+      display_name: Developer
+      email: dev@example.com
+      password: bluesky_test_password
+  tokens:
+    - token: bluesky_test_token
+      user: testuser.bsky.social
+  follows:
+    - follower: testuser.bsky.social
+      following: dev.bsky.social
+  posts:
+    - author: dev.bsky.social
+      text: Hello from the local Bluesky emulator.
 ```
 
 GitHub organization `members` are optional. Each entry references a seeded user by `login`; `role` defaults to `member`, while `admin` creates an organization administrator. Unknown users are ignored. Seeded memberships use the synthetic `members` team and grant private organization repository access.
@@ -1679,6 +1702,37 @@ When all services are started together, X listens on `http://localhost:4018`.
 
 Default credentials are `x_consumer_key` / `x_consumer_secret`, `x_access_token` / `x_access_token_secret`, bearer token `x_test_token`, and refresh token `x_test_refresh_token`. Duplicate post text is rejected. Edits create new post IDs, enforce the 30 minute and five edit limits, and deleting any edit deletes the chain. See the [X docs](https://emulate.dev/docs/x) for seed config, field handling, media behavior, and limits.
 
+## Bluesky AT Protocol API
+
+Stateful Bluesky emulation for AT Protocol publishing and social management workloads. Combines Personal Data Server routes for app-password sessions, repository records, blobs, and service auth with AppView routes for profiles, posts, feeds, graph state, and notifications.
+
+### Start
+
+```bash
+# Bluesky only (defaults to http://localhost:4000)
+npx emulate --service bluesky
+
+# Serve over HTTPS at https://bluesky.emulate.localhost
+npx emulate --service bluesky --portless
+```
+
+When all services are started together, Bluesky listens on `http://localhost:4019`. Configure AT Protocol clients with the emulator origin as their PDS service URL. The official `@atproto/api` client accepts `new BskyAgent({ service: emulatorUrl })`.
+
+### Endpoints and authentication
+
+- `POST /xrpc/com.atproto.server.createSession` accepts a handle, DID, or email plus the configured password and returns signed access and refresh JWTs, account fields, and a DID document
+- `POST /xrpc/com.atproto.server.refreshSession` rotates refresh tokens with concurrent-use grace behavior; `POST /xrpc/com.atproto.server.deleteSession` revokes them
+- `GET /xrpc/com.atproto.server.getSession`, `describeServer`, and `getServiceAuth` expose session, service, and video-upload auth metadata
+- `POST /xrpc/com.atproto.repo.createRecord`, `putRecord`, `deleteRecord`, and atomic `applyWrites` batches write repository records; `GET /getRecord`, `listRecords`, and `describeRepo` read them
+- `POST /xrpc/com.atproto.repo.uploadBlob` stores binary uploads up to 5 MiB; `GET /xrpc/com.atproto.sync.getBlob` serves the bytes
+- `GET /xrpc/app.bsky.feed.getPosts`, `getPostThread`, `getAuthorFeed`, `getTimeline`, `searchPosts`, `getLikes`, `getRepostedBy`, and `getQuotes` expose post read models
+- `GET /xrpc/app.bsky.actor.getProfile`, `getProfiles`, `searchActors`, `searchActorsTypeahead`, `getPreferences`, and graph and notification routes cover social management clients
+- `POST /xrpc/app.bsky.video.uploadVideo` and `GET /xrpc/app.bsky.video.getJobStatus` process mp4 uploads into local blob references
+
+The default account is `testuser.bsky.social` with password `bluesky_test_password`; `dev.bsky.social` is a second account, and `bluesky_test_token` is accepted as a seeded bearer token. Access tokens expire after two hours. Expired tokens return `ExpiredToken`, malformed tokens return `InvalidToken`, and missing credentials return `AuthMissing` in the standard `{ error, message }` envelope.
+
+Post validation enforces the 300 grapheme and 3,000 byte limits plus reply, image, video, and external embed shapes. Likes, reposts, follows, replies, mentions, and quotes update counts, viewer state, threads, feeds, and notifications because AppView reads derive from repository records. See the [Bluesky docs](https://emulate.dev/docs/bluesky) for video auth, seed config, media behavior, and limits.
+
 ## Apple Sign In
 
 Sign in with Apple emulation with authorization code flow, PKCE support, RS256 ID tokens, and OIDC discovery.
@@ -2070,6 +2124,7 @@ packages/
     ai/             # OpenAI Responses, Chat Completions, and Anthropic Messages
     webauthn/       # WebAuthn relying party and virtual authenticator
     x/              # X API v2 and legacy v1.1 compatibility service
+    bluesky/        # Bluesky AT Protocol and AppView service
     apple/          # Apple Sign In / OIDC
     microsoft/      # Microsoft Entra ID OAuth 2.0 / OIDC + Graph /me
     aws/            # AWS S3, SQS, IAM, STS
