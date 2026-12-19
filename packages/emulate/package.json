@@ -78,6 +78,7 @@
     "@emulators/stripe": "workspace:*",
     "@emulators/clerk": "workspace:*",
     "@emulators/linear": "workspace:*",
+    "@emulators/linkedin": "workspace:*",
     "@emulators/twilio": "workspace:*",
     "@emulators/webauthn": "workspace:*",
     "@emulators/x": "workspace:*",

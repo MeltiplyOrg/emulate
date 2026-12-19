@@ -43,6 +43,7 @@ export const docsSections: NavSection[] = [
       { name: "Shopify Storefront API", label: "Shopify", href: "/docs/shopify" },
       { name: "X API", label: "X", href: "/docs/x" },
       { name: "Bluesky AT Protocol API", label: "Bluesky", href: "/docs/bluesky" },
+      { name: "LinkedIn API", label: "LinkedIn", href: "/docs/linkedin" },
     ],
   },
   {

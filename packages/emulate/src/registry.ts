@@ -46,6 +46,7 @@ const SERVICE_NAME_LIST = [
   "shopify",
   "x",
   "bluesky",
+  "linkedin",
 ] as const;
 export type ServiceName = (typeof SERVICE_NAME_LIST)[number];
 export const SERVICE_NAMES: readonly ServiceName[] = SERVICE_NAME_LIST;
@@ -764,6 +765,55 @@ export const SERVICE_REGISTRY: Record<ServiceName, ServiceEntry> = {
         ],
         discounts: [{ code: "SAVE10", kind: "PERCENTAGE", value: 10 }],
         storefront_tokens: [{ token: "shptka_emulate_public", kind: "sf_public" }],
+      },
+    },
+  },
+  linkedin: {
+    label: "LinkedIn OAuth, Posts, media, organizations, and social actions emulator",
+    endpoints:
+      "OAuth 2.0 authorization code and refresh tokens, OIDC discovery, JWKS, userinfo, Posts API, legacy UGC Posts and Shares, image, video, document and asset uploads, comments, reactions, social metadata, organizations, ACLs, and organization statistics",
+    async load() {
+      const mod = await import("@emulators/linkedin");
+      return { plugin: mod.linkedinPlugin, seedFromConfig: mod.seedFromConfig };
+    },
+    defaultFallback(cfg) {
+      const firstPerson = (cfg?.users as Array<{ person_id?: string }> | undefined)?.[0]?.person_id ?? "abc123";
+      return { login: firstPerson, id: 1, scopes: ["openid", "profile", "email", "w_member_social"] };
+    },
+    initConfig: {
+      linkedin: {
+        users: [
+          {
+            person_id: "abc123",
+            first_name: "Test",
+            last_name: "Member",
+            name: "Test Member",
+            email: "test.member@example.com",
+          },
+        ],
+        organizations: [
+          {
+            organization_id: "2414183",
+            vanity_name: "emulate-dev",
+            localized_name: "Emulate Dev",
+            admins: ["abc123"],
+          },
+        ],
+        oauth_clients: [
+          {
+            client_id: "linkedin_client_id",
+            client_secret: "linkedin_client_secret",
+            name: "Example LinkedIn App",
+            redirect_uris: ["http://localhost:3000/api/auth/callback/linkedin"],
+          },
+        ],
+        tokens: [
+          {
+            token: "linkedin_access_token",
+            user: "abc123",
+            scopes: ["openid", "profile", "email", "w_member_social", "rw_organization_admin", "w_organization_social"],
+          },
+        ],
       },
     },
   },

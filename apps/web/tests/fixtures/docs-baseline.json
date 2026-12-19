@@ -384,6 +384,13 @@
       "ogTitle": "Bluesky AT Protocol API | emulate",
       "headings": ["Start", "URL mapping", "Authentication", "Repository and media endpoints", "AppView reads", "Video uploads", "Seed config", "Limits"]
     },
+    "/docs/linkedin": {
+      "title": "LinkedIn API | emulate",
+      "description": "Local drop-in replacement services for CI and no-network sandboxes. Fully stateful, production-fidelity API emulation.",
+      "ogImage": "/og/linkedin",
+      "ogTitle": "LinkedIn API | emulate",
+      "headings": ["Start", "URL mapping", "Authentication", "API coverage", "Media uploads", "Seed config", "Inspector", "Current limits"]
+    },
     "/docs/authentication": {
       "title": "Authentication | emulate",
       "description": "Local drop-in replacement services for CI and no-network sandboxes. Fully stateful, production-fidelity API emulation.",

@@ -178,6 +178,16 @@ Shopify Storefront API coverage:
   Use 'npx emulate --service shopify --portless' for https://shopify.emulate.localhost with SDKs that require HTTPS.
   Docs: https://emulate.dev/docs/shopify
 
+LinkedIn API coverage:
+  Serves OAuth 2.0 authorization codes with PKCE, refresh rotation, revocation, OIDC discovery, JWKS, and userinfo.
+  Posts include the current Posts API plus legacy UGC Posts and Shares used by older social managers.
+  Media supports image, video, document, and legacy digitalmediaAsset registration, multipart video upload, finalization, status, and local downloads.
+  Social actions include comments, threaded replies, reactions, legacy likes, social metadata, and comment state controls.
+  Organizations include lookup, ACLs, page, follower, and share statistics.
+  Seeded credentials are linkedin_client_id/linkedin_client_secret and bearer token linkedin_access_token.
+  Use 'npx emulate --service linkedin --portless' for SDKs that require HTTPS, or configure a client base URL when supported.
+  Docs: https://emulate.dev/docs/linkedin
+
 X API coverage:
   Serves X API v2 publishing and social management routes plus legacy v1.1 compatibility endpoints.
   OAuth 2.0 supports authorization codes with PKCE, refresh rotation, revocation, and OAuth1 token exchange.

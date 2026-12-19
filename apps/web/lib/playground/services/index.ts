@@ -7,6 +7,7 @@ import { expo } from "./expo";
 import { github } from "./github";
 import { google } from "./google";
 import { linear } from "./linear";
+import { linkedin } from "./linkedin";
 import { microsoft } from "./microsoft";
 import { mongoatlas } from "./mongoatlas";
 import { okta } from "./okta";
@@ -33,6 +34,7 @@ export const consoleServices: ConsoleService[] = [
   github,
   google,
   linear,
+  linkedin,
   microsoft,
   mongoatlas,
   okta,

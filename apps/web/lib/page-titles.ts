@@ -24,6 +24,7 @@ export const PAGE_TITLES: Record<string, string> = {
   shopify: "Shopify Storefront API",
   x: "X API",
   bluesky: "Bluesky AT Protocol API",
+  linkedin: "LinkedIn API",
   authentication: "Authentication",
   architecture: "Architecture",
 };

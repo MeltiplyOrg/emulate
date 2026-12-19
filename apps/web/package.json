@@ -28,6 +28,7 @@
     "@emulators/github": "workspace:*",
     "@emulators/google": "workspace:*",
     "@emulators/linear": "workspace:*",
+    "@emulators/linkedin": "workspace:*",
     "@emulators/microsoft": "workspace:*",
     "@emulators/mongoatlas": "workspace:*",
     "@emulators/okta": "workspace:*",

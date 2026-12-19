@@ -1,0 +1,139 @@
+---
+title: "LinkedIn API"
+navTitle: "LinkedIn"
+---
+
+Stateful LinkedIn API emulation for social publishing and management clients. Supports OAuth 2.0 authorization codes with PKCE, refresh-token rotation, OpenID Connect discovery and JWKS, the current Posts and media APIs, legacy UGC Posts and Assets, comments, reactions, social metadata, organizations, access control, and organization statistics.
+
+## Start
+
+```bash
+# LinkedIn only (starts on http://localhost:4000)
+npx emulate --service linkedin
+
+# HTTPS at https://linkedin.emulate.localhost for clients that require TLS
+npx emulate --service linkedin --portless
+```
+
+When all services are started together, LinkedIn listens on `http://localhost:4020`.
+
+## URL mapping
+
+| Real LinkedIn URL                                 | Emulator URL                                    |
+| ------------------------------------------------- | ----------------------------------------------- |
+| `https://api.linkedin.com/rest/...`               | `$LINKEDIN_EMULATOR_URL/rest/...`               |
+| `https://api.linkedin.com/v2/...`                 | `$LINKEDIN_EMULATOR_URL/v2/...`                 |
+| `https://www.linkedin.com/oauth/v2/authorization` | `$LINKEDIN_EMULATOR_URL/oauth/v2/authorization` |
+| `https://www.linkedin.com/oauth/v2/accessToken`   | `$LINKEDIN_EMULATOR_URL/oauth/v2/accessToken`   |
+| `https://www.linkedin.com/oauth/openid/jwks`      | `$LINKEDIN_EMULATOR_URL/oauth/openid/jwks`      |
+
+Most LinkedIn clients hardcode `https://api.linkedin.com` and `https://www.linkedin.com`. For local tests, use a client base URL override when one exists. For clients that require the production host or TLS, use `npx emulate --service linkedin --portless` with a proxy or host mapping.
+
+Versioned `/rest` routes require `Linkedin-Version` in `YYYYMM` format and `X-Restli-Protocol-Version: 2.0.0`, matching LinkedIn's documented contract. Legacy `/v2` routes accept clients that only send the Rest.li protocol header.
+
+## Authentication
+
+The emulator supports the member authentication modes used by social media clients:
+
+- OAuth 2.0 Authorization Code Flow with optional PKCE at `/oauth/v2/authorization`
+- Token exchange and refresh-token rotation at `/oauth/v2/accessToken`
+- Token revocation at `/oauth/v2/revoke`
+- OpenID Connect discovery, RS256 JWKS, signed ID tokens, and `/v2/userinfo`
+- Seeded bearer tokens for tests that do not need to drive the browser consent flow
+
+Default credentials:
+
+| Purpose                   | Value                                           |
+| ------------------------- | ----------------------------------------------- |
+| OAuth confidential client | `linkedin_client_id` / `linkedin_client_secret` |
+| Bearer token              | `linkedin_access_token`                         |
+| Refresh token             | `linkedin_refresh_token`                        |
+| Default member            | `urn:li:person:abc123`                          |
+| Default organization      | `urn:li:organization:2414183`                   |
+
+Access tokens expire after 5,184,000 seconds, matching LinkedIn's 60 day token lifetime. Refresh tokens rotate when used and expire after 31,536,000 seconds. The authorization page renders a local member picker instead of requiring a real LinkedIn account.
+
+## API coverage
+
+Implemented surfaces include:
+
+- Posts: create, read, batch read, author listing, partial update, and delete
+- Legacy posting: UGC Posts and Shares create, read, author listing, and delete
+- Media: image, video, document, and legacy digitalmediaAsset registration, upload, multipart video finalization, processing state, alt text, and local download URLs
+- Comments: create, list, threaded replies, edit, delete, and comment-state enforcement
+- Reactions: create or replace, list, delete, reaction summaries, and legacy likes
+- Social metadata: single and batch comment and reaction summaries, plus opening or closing comments on a thread
+- Identity: OIDC userinfo and legacy `/v2/me` member profile
+- Organizations: lookup, vanity-name search, batch reads, access-control lists, page statistics, follower statistics, and share statistics
+
+Create post responses return `201` with the post URN in `x-restli-id`, as LinkedIn does. The response body is empty for the current Posts API. Legacy UGC Posts also return an `id` field because older clients use it as a fallback.
+
+## Media uploads
+
+Current media APIs use LinkedIn's initialize, upload, status, and finalize flow:
+
+```bash
+# Initialize an image upload
+curl -X POST http://localhost:4000/rest/images?action=initializeUpload \
+  -H "Authorization: Bearer linkedin_access_token" \
+  -H "Linkedin-Version: 202611" \
+  -H "X-Restli-Protocol-Version: 2.0.0" \
+  -H "Content-Type: application/json" \
+  -d '{"initializeUploadRequest":{"owner":"urn:li:person:abc123"}}'
+
+# Register a legacy image asset
+curl -X POST http://localhost:4000/v2/assets?action=registerUpload \
+  -H "Authorization: Bearer linkedin_access_token" \
+  -H "X-Restli-Protocol-Version: 2.0.0" \
+  -H "Content-Type: application/json" \
+  -d '{"registerUploadRequest":{"owner":"urn:li:person:abc123","recipes":["urn:li:digitalmediaRecipe:feedshare-image"],"serviceRelationships":[{"relationshipType":"OWNER","identifier":"urn:li:userGeneratedContent"}]}}'
+```
+
+The returned `uploadUrl` is a local emulator URL. Image and document uploads become available after one `PUT`. Video uploads accept the byte ranges in `uploadInstructions`; finalizing concatenates the uploaded parts and marks the video available. Legacy asset uploads use the same local upload mechanism and move to `ALLOWED` after bytes are received.
+
+## Seed config
+
+```yaml
+linkedin:
+  users:
+    - person_id: abc123
+      first_name: Test
+      last_name: Member
+      name: Test Member
+      email: test.member@example.com
+  organizations:
+    - organization_id: "2414183"
+      vanity_name: emulate-dev
+      localized_name: Emulate Dev
+      follower_count: 128
+      admins: [abc123]
+  oauth_clients:
+    - client_id: linkedin_client_id
+      client_secret: linkedin_client_secret
+      redirect_uris:
+        - http://localhost:3000/api/auth/callback/linkedin
+  tokens:
+    - token: linkedin_access_token
+      refresh_token: linkedin_refresh_token
+      user: abc123
+      scopes:
+        - openid
+        - profile
+        - email
+        - w_member_social
+        - rw_organization_admin
+        - w_organization_social
+  posts:
+    - author: abc123
+      commentary: Launch day
+```
+
+User references accept a person ID, email address, vanity name, or `urn:li:person:` URN. Organization author references accept an organization ID or `urn:li:organization:` URN. Without a config file, emulate seeds two members, one organization, the default OAuth client and token above, and one sample post.
+
+## Inspector
+
+Open `GET /` to inspect members, organizations, credentials, posts, comments, reactions, media uploads, and the base URL. Reset behavior matches other emulate services.
+
+## Current limits
+
+Advertising, lead generation, events, jobs, learning, sales navigator, messaging, compliance, live activities, webhooks, real-time media processing topics, and rate-limit quota simulation are not implemented. Organization statistics are deterministic local counters rather than production analytics. Media bytes are stored in memory. The emulator validates token ownership and organization posting roles, but it does not model LinkedIn product provisioning or application review status.
