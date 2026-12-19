@@ -486,6 +486,28 @@ x:
       user: testuser
       scopes: [tweet.read, tweet.write, users.read, media.write, offline.access]
 
+bluesky:
+  users:
+    - handle: testuser.bsky.social
+      display_name: Test User
+      description: Local Bluesky emulator user
+      email: testuser@example.com
+      password: bluesky_test_password
+    - handle: dev.bsky.social
+      display_name: Developer
+      description: Second local Bluesky emulator user
+      email: dev@example.com
+      password: bluesky_test_password
+  tokens:
+    - token: bluesky_test_token
+      user: testuser.bsky.social
+  follows:
+    - follower: testuser.bsky.social
+      following: dev.bsky.social
+  posts:
+    - author: dev.bsky.social
+      text: Hello from the local Bluesky emulator.
+
 linkedin:
   users:
     - person_id: abc123

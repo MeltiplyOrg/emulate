@@ -45,6 +45,7 @@ const SERVICE_NAME_LIST = [
   "webauthn",
   "shopify",
   "x",
+  "bluesky",
   "linkedin",
 ] as const;
 export type ServiceName = (typeof SERVICE_NAME_LIST)[number];
@@ -860,6 +861,47 @@ export const SERVICE_REGISTRY: Record<ServiceName, ServiceEntry> = {
             token: "x_test_token",
             user: "testuser",
             scopes: ["tweet.read", "tweet.write", "users.read", "media.write", "offline.access"],
+          },
+        ],
+      },
+    },
+  },
+  bluesky: {
+    label: "Bluesky AT Protocol and AppView emulator",
+    endpoints:
+      "app-password sessions, JWT refresh and rotation, DID documents, handle resolution, repository records, blobs, posts, threads, timelines, author feeds, search, profiles, preferences, follows, likes, reposts, quotes, notifications, video jobs, service auth",
+    async load() {
+      const mod = await import("@emulators/bluesky");
+      return { plugin: mod.blueskyPlugin, seedFromConfig: mod.seedFromConfig };
+    },
+    defaultFallback(cfg) {
+      const firstHandle = (cfg?.users as Array<{ handle?: string }> | undefined)?.[0]?.handle ?? "testuser.bsky.social";
+      return { login: firstHandle, id: 1, scopes: [] };
+    },
+    initConfig: {
+      bluesky: {
+        users: [
+          {
+            handle: "testuser.bsky.social",
+            display_name: "Test User",
+            description: "Local Bluesky emulator user",
+            email: "testuser@example.com",
+            password: "bluesky_test_password",
+          },
+          {
+            handle: "dev.bsky.social",
+            display_name: "Developer",
+            description: "Second local Bluesky emulator user",
+            email: "dev@example.com",
+            password: "bluesky_test_password",
+          },
+        ],
+        tokens: [{ token: "bluesky_test_token", user: "testuser.bsky.social" }],
+        follows: [{ follower: "testuser.bsky.social", following: "dev.bsky.social" }],
+        posts: [
+          {
+            author: "dev.bsky.social",
+            text: "Hello from the local Bluesky emulator.",
           },
         ],
       },

@@ -20,7 +20,7 @@ npx emulate --service linkedin
 npx emulate --service linkedin --portless
 ```
 
-Default URL: `http://localhost:4019` when all services are started, or `http://localhost:4000` when LinkedIn is the only service.
+Default URL: `http://localhost:4020` when all services are started, or `http://localhost:4000` when LinkedIn is the only service.
 
 ## URL Mapping
 

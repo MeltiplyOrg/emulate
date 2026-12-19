@@ -9,6 +9,7 @@ const signInFlow = `${globalThis.location.origin}/playground/flows/oauth-sign-in
 export const fallbackUsers: Record<string, AuthFallback> = {
   apple: { login: "testuser@icloud.com", id: 1, scopes: ["openid", "email", "name"] },
   aws: { login: "admin", id: 1, scopes: ["s3:*", "sqs:*", "iam:*", "sts:*"] },
+  bluesky: { login: "testuser.bsky.social", id: 1, scopes: [] },
   clerk: { login: "test@example.com", id: 1, scopes: [] },
   github: { login: "admin", id: 1, scopes: ["repo", "user", "admin:org", "admin:repo_hook"] },
   google: { login: "testuser@gmail.com", id: 1, scopes: ["openid", "email", "profile"] },
@@ -68,6 +69,7 @@ export const seeds: Record<string, Record<string, unknown> | undefined> = {
       ],
     },
   },
+  bluesky: undefined,
   clerk: {
     users: [
       {
