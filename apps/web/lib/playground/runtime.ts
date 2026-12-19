@@ -48,13 +48,17 @@ let workerReady: Promise<void> | undefined;
 
 const START_FAILED = "The playground could not start its emulators. Reload the page.";
 const START_TIMEOUT_MS = 15000;
+const PING_TIMEOUT_MS = 1000;
 const KEEPALIVE_MS = 20000;
 const BUILD = process.env.NEXT_PUBLIC_PLAYGROUND_BUILD ?? "";
 
 /** True when the worker that answers emulator URLs for this page was built with it. False while no worker, or an older one, answers. */
 async function workerAnswers(): Promise<boolean> {
   try {
-    const response = await fetch(`${EMULATOR_MOUNT}/${PING_SEGMENT}`, { cache: "no-store" });
+    const response = await fetch(`${EMULATOR_MOUNT}/${PING_SEGMENT}`, {
+      cache: "no-store",
+      signal: AbortSignal.timeout(PING_TIMEOUT_MS),
+    });
     return response.headers.get(BUILD_HEADER) === BUILD;
   } catch {
     return false;
@@ -76,11 +80,15 @@ function workerControlsPage(): Promise<void> {
     const workerUrl = new URL("./sw/worker.ts", import.meta.url);
     // Fetching first lets a dev server finish compiling the worker before Chromium starts its short registration budget.
     await fetch(workerUrl, { cache: "no-store", signal: AbortSignal.timeout(START_TIMEOUT_MS) }).catch(() => undefined);
-    const registration = await navigator.serviceWorker.register(workerUrl, {
-      scope: "/",
-      updateViaCache: "none",
-    });
-    const deadline = Date.now() + START_TIMEOUT_MS;
+    const started = Date.now();
+    const registration = await Promise.race([
+      navigator.serviceWorker.register(workerUrl, {
+        scope: "/",
+        updateViaCache: "none",
+      }),
+      new Promise<never>((_resolve, reject) => setTimeout(() => reject(new Error(START_FAILED)), START_TIMEOUT_MS)),
+    ]);
+    const deadline = started + START_TIMEOUT_MS;
     let askedForUpdate = false;
     while (!(await workerAnswers())) {
       if (Date.now() > deadline) throw new Error(START_FAILED);
@@ -107,9 +115,10 @@ async function create(name: string): Promise<Emulator> {
   const mount = `${EMULATOR_MOUNT}/${name}`;
   return {
     baseUrl: `${window.location.origin}${mount}`,
-    fetch: (path, init) => fetch(mount + path, init),
+    fetch: (path, init) => fetch(/^https?:\/\//.test(path) ? path : mount + path, init),
     async send({ method, path, headers, body }) {
-      const response = await fetch(mount + path, {
+      const target = /^https?:\/\//.test(path) ? path : mount + path;
+      const response = await fetch(target, {
         method,
         headers: { ...headers, [RAW_REDIRECT_HEADER]: "1" },
         body,
