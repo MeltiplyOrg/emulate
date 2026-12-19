@@ -189,6 +189,15 @@ X API coverage:
   Use 'npx emulate --service x --portless' for SDKs that require HTTPS, or configure a client base URL when supported.
   Docs: https://emulate.dev/docs/x
 
+Bluesky AT Protocol coverage:
+  Serves XRPC app-password sessions, signed JWT refresh rotation, DID documents, handle resolution, service auth, and repository records.
+  Supports create, put, delete, list, batch writes, blob upload and retrieval, provider-shaped errors, and local deterministic AT URIs and CIDs.
+  AppView reads cover posts, threads, timelines, author feeds, search, profiles, preferences, follows, likes, reposts, quotes, and notifications.
+  Video service routes process mp4 uploads through local job states and return blob references for post embeds.
+  The default account is testuser.bsky.social with app password bluesky_test_password; bluesky_test_token is also accepted as a seeded bearer token.
+  Configure AT Protocol clients with the emulator origin as their PDS service URL.
+  Docs: https://emulate.dev/docs/bluesky
+
 Microsoft OAuth coverage:
   Refresh tokens are bound to the issuing client and require its client_id and client_secret, or client_secret_basic.
   Legacy refresh records without a stored client binding remain supported.

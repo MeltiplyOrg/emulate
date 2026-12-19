@@ -1,0 +1,123 @@
+---
+title: "Bluesky AT Protocol API"
+navTitle: "Bluesky"
+---
+
+Stateful Bluesky emulation for AT Protocol publishing and social management workloads. The service combines the Personal Data Server (PDS) routes used for sessions, repository writes, blobs, and service auth with the AppView read routes used for profiles, posts, feeds, graph state, and notifications.
+
+## Start
+
+```bash
+# Bluesky only (starts on http://localhost:4000)
+npx emulate --service bluesky
+
+# HTTPS at https://bluesky.emulate.localhost for clients that require TLS
+npx emulate --service bluesky --portless
+```
+
+When all services are started together, Bluesky listens on `http://localhost:4019`.
+
+## URL mapping
+
+| Real Bluesky URL                                    | Emulator URL                                      |
+| --------------------------------------------------- | ------------------------------------------------- |
+| `https://bsky.social/xrpc/...`                      | `$BLUESKY_EMULATOR_URL/xrpc/...`                  |
+| `https://public.api.bsky.app/xrpc/...`              | `$BLUESKY_EMULATOR_URL/xrpc/...`                  |
+| `https://video.bsky.app/xrpc/app.bsky.video...`     | `$BLUESKY_EMULATOR_URL/xrpc/app.bsky.video...`    |
+
+Configure AT Protocol clients with the emulator origin as the PDS service URL. For example, `new BskyAgent({ service: "http://localhost:4000" })` works with the official `@atproto/api` client. Clients that hardcode `bsky.social`, `public.api.bsky.app`, or `video.bsky.app` need a proxy, host mapping, or a configurable service override before they can use the emulator.
+
+## Authentication
+
+The emulator implements the app-password session flow used by social media managers:
+
+- `POST /xrpc/com.atproto.server.createSession` accepts a handle, DID, or email plus the configured password
+- `GET /xrpc/com.atproto.server.getSession` returns the active account
+- `POST /xrpc/com.atproto.server.refreshSession` rotates refresh tokens and supports the two-hour concurrent-use grace behavior
+- `POST /xrpc/com.atproto.server.deleteSession` revokes a refresh token, including an already expired token
+- `GET /xrpc/com.atproto.server.describeServer` reports the local service DID, handle domains, and 5 MiB blob upload limit
+- `GET /xrpc/com.atproto.server.getServiceAuth` signs short-lived service JWTs for video uploads
+
+Default credentials:
+
+| Purpose             | Value                     |
+| ------------------- | ------------------------- |
+| Handle              | `testuser.bsky.social`    |
+| Password            | `bluesky_test_password`   |
+| Seeded bearer token | `bluesky_test_token`      |
+| Second account      | `dev.bsky.social`         |
+
+Access and refresh tokens are HS256 JWTs with `typ`, `scope`, `sub`, `aud`, `iat`, `exp`, and refresh `jti` claims in the shape produced by a PDS. Access tokens use the `com.atproto.appPass` scope and expire after two hours. Expired access tokens return a 400 response with `error: "ExpiredToken"`; malformed tokens return `InvalidToken`; missing credentials return 401 with `AuthMissing`.
+
+Session responses include a DID document whose `AtprotoPersonalDataServer` endpoint is the emulator origin. Official clients can use that document without being redirected to another service.
+
+## Repository and media endpoints
+
+Repository routes accept AT URIs and return deterministic CID-shaped links:
+
+- `POST /xrpc/com.atproto.repo.createRecord` creates records with generated or caller-selected record keys
+- `POST /xrpc/com.atproto.repo.putRecord` creates or updates a record at an explicit key
+- `POST /xrpc/com.atproto.repo.deleteRecord` deletes records idempotently
+- `GET /xrpc/com.atproto.repo.getRecord` and `listRecords` read public repository state
+- `POST /xrpc/com.atproto.repo.applyWrites` applies atomic create, update, and delete batches of up to 200 writes
+- `GET /xrpc/com.atproto.repo.describeRepo` returns handles, DID documents, and present collections
+- `POST /xrpc/com.atproto.repo.uploadBlob` stores binary bodies up to 5 MiB and returns raw CID blob references
+- `GET /xrpc/com.atproto.sync.getBlob` serves stored blob bytes
+- `GET /xrpc/com.atproto.identity.resolveHandle` resolves seeded handles
+
+Writes are limited to the authenticated account's repository. Generated record keys use the timestamp-ordered TID format. Post records validate `text` and `createdAt`, the 300 grapheme and 3,000 byte limits, reply references, language and tag counts, and image, video, and external embed shapes. Image embeds may contain up to four images and enforce the current 2 MB per-image limit.
+
+## AppView reads
+
+Implemented read routes include:
+
+- Posts: `getPosts`, `getPostThread`, `getAuthorFeed`, `getTimeline`, `searchPosts`, `getLikes`, `getRepostedBy`, and `getQuotes` under `app.bsky.feed`
+- Actors: `getProfile`, `getProfiles`, `searchActors`, `searchActorsTypeahead`, `getSuggestions`, `getPreferences`, and `putPreferences` under `app.bsky.actor`
+- Graph: `getFollows` and `getFollowers` under `app.bsky.graph`
+- Notifications: `getUnreadCount`, `listNotifications`, and `updateSeen` under `app.bsky.notification`
+
+Post views include author profiles, record values, reply, repost, like, quote, and bookmark counts, viewer state, labels arrays, indexed timestamps, and hydrated image, video, external, record, and record-with-media embeds. Follows, likes, reposts, replies, mentions, and quotes create notifications for the recipient. Counts and viewer state derive from repository records, so creating or deleting the underlying records changes subsequent AppView responses.
+
+Repeated array query parameters such as `uris` and `actors` are supported. Comma-separated values are also accepted for compatibility with HTTP clients that cannot repeat a parameter, matching the emulator's local testing role rather than adding a second public API shape.
+
+## Video uploads
+
+The video service surface accepts mp4 uploads with a service-auth token:
+
+1. Request a token with `GET /xrpc/com.atproto.server.getServiceAuth?aud=<video-service-did>&lxm=com.atproto.repo.uploadBlob`.
+2. Upload bytes to `POST /xrpc/app.bsky.video.uploadVideo?did=<did>&name=<name>` using `Content-Type: video/mp4`.
+3. Poll `GET /xrpc/app.bsky.video.getJobStatus?jobId=<job>` until the job completes.
+4. Use the returned blob reference in an `app.bsky.embed.video` post embed.
+
+Jobs complete locally in about one second. `GET /xrpc/app.bsky.video.getUploadLimits` reports that uploads are allowed. Re-uploading identical bytes returns 409 with the existing job, matching the idempotency behavior publishers rely on when retrying ambiguous failures.
+
+## Seed config
+
+```yaml
+bluesky:
+  users:
+    - handle: testuser.bsky.social
+      display_name: Test User
+      description: Local Bluesky emulator user
+      email: testuser@example.com
+      password: bluesky_test_password
+    - handle: dev.bsky.social
+      display_name: Developer
+      email: dev@example.com
+      password: bluesky_test_password
+  tokens:
+    - token: bluesky_test_token
+      user: testuser.bsky.social
+  follows:
+    - follower: testuser.bsky.social
+      following: dev.bsky.social
+  posts:
+    - author: dev.bsky.social
+      text: Hello from the local Bluesky emulator.
+```
+
+User entries accept `did`, `display_name`, `description`, `avatar`, `banner`, `email`, `password`, `pronouns`, `website`, social count baselines, and account status fields. Post entries accept `author`, `text`, `created_at`, `rkey`, `facets`, `embed`, `langs`, `labels`, `tags`, and `reply_to`. Preference entries use `preferences` with `user` and a list of Bluesky preference objects.
+
+## Limits
+
+The emulator does not implement account creation, PLC directory mutation, federation, firehose sync, OAuth provider flows, direct messages, moderation administration, feed generator hosting, labeler services, spaces, or the recommendation and discovery backend. Unsupported `/xrpc` routes return `XRPCNotSupported` with the standard `{ error, message }` envelope. AT Protocol semantics are emulated locally; CIDs are deterministic CID-shaped identifiers for test state rather than a replica of repository MST replication.

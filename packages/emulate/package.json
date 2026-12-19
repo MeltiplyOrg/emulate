@@ -61,6 +61,7 @@
   },
   "devDependencies": {
     "@emulators/ai": "workspace:*",
+    "@emulators/bluesky": "workspace:*",
     "@emulators/core": "workspace:*",
     "@emulators/expo": "workspace:*",
     "@emulators/github": "workspace:*",
