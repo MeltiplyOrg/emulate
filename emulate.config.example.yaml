@@ -485,3 +485,28 @@ x:
     - token: x_test_token
       user: testuser
       scopes: [tweet.read, tweet.write, users.read, media.write, offline.access]
+
+linkedin:
+  users:
+    - person_id: abc123
+      first_name: Test
+      last_name: Member
+      name: Test Member
+      email: test.member@example.com
+  organizations:
+    - organization_id: "2414183"
+      vanity_name: emulate-dev
+      localized_name: Emulate Dev
+      follower_count: 128
+      admins: [abc123]
+  oauth_clients:
+    - client_id: linkedin_client_id
+      client_secret: linkedin_client_secret
+      name: Example LinkedIn App
+      redirect_uris:
+        - http://localhost:3000/api/auth/callback/linkedin
+  tokens:
+    - token: linkedin_access_token
+      refresh_token: linkedin_refresh_token
+      user: abc123
+      scopes: [openid, profile, email, w_member_social, rw_organization_admin, w_organization_social]

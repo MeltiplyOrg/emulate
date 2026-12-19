@@ -38,6 +38,7 @@ All services listen on IPv4 loopback (`127.0.0.1`) by default. No config file ne
 - **WebAuthn** on `http://localhost:4016`
 - **Shopify** on `http://localhost:4017`
 - **X** on `http://localhost:4018`
+- **LinkedIn** on `http://localhost:4019`
 
 Stripe webhooks configured with a secret include a `Stripe-Signature` header signed over the timestamp and raw request body.
 
@@ -57,6 +58,8 @@ The AI service answers OpenAI Responses, Chat Completions, Anthropic Messages, a
 The WebAuthn service is a standalone reference relying party for passkey registration and sign-in. It stores passkeys in memory, verifies real ES256 and RS256 assertions, and leaves sessions and tokens to your app. `@emulators/webauthn` also exports a virtual authenticator, so tests drive the full flow without a browser or hardware key.
 
 The X service emulates the X API v2 publishing and social management surface plus legacy v1.1 compatibility endpoints. It supports OAuth 2.0 with PKCE, OAuth 1.0a, posts and edit chains, media upload state, users, relationships, social actions, lists, direct messages, articles, and X-shaped problem responses.
+
+The LinkedIn service emulates OAuth 2.0 and OpenID Connect, the current Posts and media APIs, legacy UGC Posts and Assets, comments, reactions, social metadata, organizations, access control, and organization statistics. It implements LinkedIn version headers, Rest.li identifiers, media upload state, organization posting permissions, and LinkedIn-shaped error responses.
 
 ## Custom emulators
 
@@ -1649,6 +1652,36 @@ Official clients built on `@shopify/graphql-client` (`@shopify/storefront-api-cl
 ### Auth
 
 Supports tokenless requests, public tokens (`X-Shopify-Storefront-Access-Token`), and private delegate tokens (`Shopify-Storefront-Private-Token` plus optional `Shopify-Storefront-Buyer-IP`). Default mode accepts tokenless requests and any non-empty token while rejecting known seeded tokens sent in the wrong header (for example, a private token in the public header). Set `shopify.strict_tokens: true`, `shopify.strict_scopes: true`, or `shopify.strict_coverage: true` in seed config for strict validation. With `strict_scopes`, tokenless requests and unknown tokens carry no scopes instead of inheriting every scope. Default seeded tokens are `shptka_emulate_public` and `shptka_emulate_private`.
+
+## LinkedIn API
+
+Stateful LinkedIn API emulation for social publishing and management workloads. Supports OAuth 2.0 authorization codes with PKCE, refresh-token rotation, OpenID Connect discovery and JWKS, the current Posts and media APIs, legacy UGC Posts and Assets, comments, reactions, social metadata, organizations, access control, and organization statistics.
+
+### Start
+
+```bash
+# LinkedIn only (defaults to http://localhost:4000)
+npx emulate --service linkedin
+
+# Serve over HTTPS at https://linkedin.emulate.localhost for SDKs that require TLS
+npx emulate --service linkedin --portless
+```
+
+When all services are started together, LinkedIn listens on `http://localhost:4019`.
+
+### Endpoints and authentication
+
+- `POST /rest/posts` creates current Posts API posts with status `201` and returns the post URN in `x-restli-id`
+- `GET /rest/posts/:urn`, `PATCH /rest/posts/:urn`, and `DELETE /rest/posts/:urn` read, update, and delete posts
+- `POST /rest/images?action=initializeUpload`, `/rest/videos?action=initializeUpload`, and `/rest/documents?action=initializeUpload` create media upload sessions
+- `PUT /mediaUpload/:kind/:id/:part` receives image, document, video, and legacy asset bytes; video uploads finalize through `/rest/videos?action=finalizeUpload`
+- `POST /v2/assets?action=registerUpload`, `/v2/ugcPosts`, and `/v2/shares` support older social managers
+- `POST /rest/socialActions/:urn/comments`, `/rest/reactions`, and `/rest/socialMetadata/:urn` support comments, reactions, and engagement summaries
+- `/v2/organizations`, `/rest/organizationAcls`, and organization statistics routes support company-page workflows
+- `POST /oauth/v2/accessToken` implements authorization code and refresh-token grants; `/oauth/v2/revoke` implements revocation
+- `GET /.well-known/openid-configuration`, `/oauth/openid/jwks`, `/v2/userinfo`, and `/v2/me` implement OpenID Connect and legacy member identity reads
+
+Versioned `/rest` routes require `Linkedin-Version` in `YYYYMM` format and `X-Restli-Protocol-Version: 2.0.0`. Default credentials are `linkedin_client_id` / `linkedin_client_secret`, bearer token `linkedin_access_token`, and refresh token `linkedin_refresh_token`. The seeded member is `urn:li:person:abc123`, and the seeded organization is `urn:li:organization:2414183`. See the [LinkedIn docs](https://emulate.dev/docs/linkedin) for media behavior, seed config, organization access control, and limits.
 
 ## X API
 

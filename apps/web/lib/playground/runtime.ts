@@ -107,9 +107,10 @@ async function create(name: string): Promise<Emulator> {
   const mount = `${EMULATOR_MOUNT}/${name}`;
   return {
     baseUrl: `${window.location.origin}${mount}`,
-    fetch: (path, init) => fetch(mount + path, init),
+    fetch: (path, init) => fetch(/^https?:\/\//.test(path) ? path : mount + path, init),
     async send({ method, path, headers, body }) {
-      const response = await fetch(mount + path, {
+      const target = /^https?:\/\//.test(path) ? path : mount + path;
+      const response = await fetch(target, {
         method,
         headers: { ...headers, [RAW_REDIRECT_HEADER]: "1" },
         body,

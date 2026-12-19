@@ -13,6 +13,7 @@ export const fallbackUsers: Record<string, AuthFallback> = {
   github: { login: "admin", id: 1, scopes: ["repo", "user", "admin:org", "admin:repo_hook"] },
   google: { login: "testuser@gmail.com", id: 1, scopes: ["openid", "email", "profile"] },
   linear: { login: "admin@linear.local", id: 1, scopes: [] },
+  linkedin: { login: "abc123", id: 1, scopes: ["openid", "profile", "email", "w_member_social"] },
   microsoft: { login: "testuser@outlook.com", id: 1, scopes: ["openid", "email", "profile", "User.Read"] },
   mongoatlas: { login: "admin", id: 1, scopes: [] },
   okta: { login: "testuser@okta.local", id: 1, scopes: ["openid", "profile", "email", "groups"] },
@@ -256,6 +257,35 @@ export const seeds: Record<string, Record<string, unknown> | undefined> = {
         url: "https://example.com/hooks/linear",
         team: "ENG",
         enabled: false,
+      },
+    ],
+  },
+  linkedin: {
+    users: [
+      {
+        person_id: "abc123",
+        first_name: "Test",
+        last_name: "Member",
+        name: "Test Member",
+        email: "test.member@example.com",
+      },
+    ],
+    organizations: [
+      { organization_id: "2414183", vanity_name: "emulate-dev", localized_name: "Emulate Dev", admins: ["abc123"] },
+    ],
+    oauth_clients: [
+      {
+        client_id: "emu_linkedin_client_id",
+        client_secret: "emu_linkedin_client_secret",
+        name: "emulate playground",
+        redirect_uris: [`${origin}/oauth/api/auth/callback/linkedin`, signInFlow],
+      },
+    ],
+    tokens: [
+      {
+        token: "linkedin_access_token",
+        user: "abc123",
+        scopes: ["openid", "profile", "email", "w_member_social", "rw_organization_admin", "w_organization_social"],
       },
     ],
   },
