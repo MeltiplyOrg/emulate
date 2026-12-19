@@ -348,6 +348,12 @@ export function oauthRoutes(ctx: RouteContext): void {
 
   app.post("/oauth/v2/revoke", async (c) => {
     const form = Object.fromEntries(new URLSearchParams(await c.req.text()));
+    const basic = parseBasic(c.req.header("Authorization"));
+    const clientId = basic?.clientId ?? form.client_id ?? "";
+    const clientSecret = basic?.clientSecret ?? form.client_secret;
+    if (!clientId || !validateClient(store, clientId, clientSecret)) {
+      return oauthError("invalid_client", "Client authentication failed.", 401);
+    }
     const token = form.token ?? "";
     const record = ls.accessTokens
       .all()

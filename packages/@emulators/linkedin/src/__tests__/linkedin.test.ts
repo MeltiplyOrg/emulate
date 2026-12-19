@@ -136,6 +136,12 @@ describe("LinkedIn OAuth and identity", () => {
     });
     expect(oldRefresh.status).toBe(400);
 
+    const badRevoke = await form("/oauth/v2/revoke", {
+      client_id: "client",
+      client_secret: "wrong",
+      token: rotated.access_token,
+    });
+    expect(badRevoke.status).toBe(401);
     const revoke = await form("/oauth/v2/revoke", {
       client_id: "client",
       client_secret: "secret",
